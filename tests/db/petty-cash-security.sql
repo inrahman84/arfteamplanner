@@ -12,7 +12,7 @@ do $$ begin
  raise exception 'Self-grant allowed' using errcode='ZX001';
  exception when others then if sqlstate='ZX001' then raise; end if; end;
 end $$;
-select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000006',true);
 insert into public.pc_access(workspace_id,user_id) values ('20000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000005');
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000005',true);
 insert into public.pc_entries(id,workspace_id,tx_date,kind,description,amount)
@@ -47,7 +47,7 @@ do $$ begin
  raise exception 'Skipped week accepted' using errcode='ZX001';
  exception when others then if sqlstate='ZX001' then raise; end if; end;
 end $$;
-select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',true);
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000007',true);
 insert into public.pc_accounts(workspace_id,opening_date,opening_balance)
 values ('20000000-0000-4000-8000-000000000002','2020-01-04',50000000);
 do $$ begin
@@ -58,7 +58,7 @@ do $$ begin
  raise exception 'Cross workspace refund accepted' using errcode='ZX001';
  exception when others then if sqlstate='ZX001' then raise; end if; end;
 end $$;
-select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',true);
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000006',true);
 update public.pc_access set enabled=false where workspace_id='20000000-0000-4000-8000-000000000001' and user_id='10000000-0000-4000-8000-000000000005';
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000005',true);
 do $$ begin
