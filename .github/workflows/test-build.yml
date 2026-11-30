@@ -31,6 +31,8 @@ jobs:
           node --check public/media-hub.js
           node --check public/media-utils.js
           node --check public/media-export.js
+          node --check public/petty-cash.js
+          node --check public/petty-cash-utils.js
       - name: Run regression tests
         run: npm test
       - name: Verify production bundle
@@ -41,6 +43,9 @@ jobs:
           test -s dist/media-hub.html
           test -s dist/media-hub.js
           test -s dist/media-hub.css
+          test -s dist/petty-cash.html
+          test -s dist/petty-cash.js
+          test -s dist/petty-cash.css
           test -s dist/config.js
           grep -q 'ovfygxeqgpjezdhbidmo' dist/config.js
           if grep -Eq 'sb_secret_|SUPABASE_SERVICE_ROLE_KEY' dist/config.js; then
@@ -91,6 +96,15 @@ jobs:
           "${DB[@]}" -f tests/db/media-v181-security.sql
           "${DB[@]}" -f sql/022_media_hub_v182_coordinator_access.sql
           "${DB[@]}" -f tests/db/media-v182-security.sql
+      - name: Exercise Petty Cash migration and access controls on local database
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          DB=(psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1)
+          "${DB[@]}" -f tests/db/petty-cash-fixture.sql
+          "${DB[@]}" -f sql/023_petty_cash_management.sql
+          "${DB[@]}" -f tests/db/petty-cash-security.sql
       - name: Stop and destroy disposable local database
         if: always()
         run: npx --yes supabase@2.121.0 stop --no-backup || true

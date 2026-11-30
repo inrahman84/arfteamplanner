@@ -8,3 +8,5 @@ export function ledger(opening,entries){
  const rows=[...entries].sort((a,b)=>a.tx_date.localeCompare(b.tx_date)||a.created_at.localeCompare(b.created_at)||a.id.localeCompare(b.id)).map(x=>{const n=Number(x.amount);balance+=x.kind==='refund'?n:-n;const refunded=paid.get(x.id)||0,remaining=n-refunded;return {...x,amount:n,balance,refunded,remaining,status:x.kind==='refund'?'Pengembalian':remaining===0?'Selesai':refunded?'Sebagian':'Outstanding'};});
  const active=rows.filter(x=>x.kind==='expense'&&x.remaining>0);return {balance,refunds,rows,active,outstanding:active.reduce((s,x)=>s+x.remaining,0)};
 }
+
+export function missingSaturdays(opening,today,reported){const end=lastSaturday(today),dates=[],done=new Set(reported);if(!opening||opening>end)return dates;let d=new Date(opening+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+(6-d.getUTCDay()+7)%7);while(d.toISOString().slice(0,10)<=end){const day=d.toISOString().slice(0,10);if(!done.has(day))dates.push(day);d.setUTCDate(d.getUTCDate()+7);}return dates;}

@@ -8,7 +8,8 @@ create table public.pc_access (
  enabled boolean not null default true,
  changed_by uuid default auth.uid() references auth.users(id) on delete set null,
  changed_at timestamptz not null default now(),
- primary key(workspace_id,user_id)
+ primary key(workspace_id,user_id),
+ foreign key(workspace_id,user_id) references public.workspace_members(workspace_id,user_id) on delete cascade
 );
 create table public.pc_accounts (
  workspace_id uuid primary key references public.workspaces(id) on delete restrict,
@@ -80,6 +81,7 @@ begin
  if tg_op='UPDATE' and (new.workspace_id<>old.workspace_id or new.user_id<>old.user_id) then raise exception 'Identitas akses tidak dapat diubah'; end if;
  new.changed_by=auth.uid(); new.changed_at=now(); return new;
 end $$;
+revoke all on function pc_private.grant_stamp() from public,anon,authenticated;
 create trigger pc_grant_stamp before insert or update on public.pc_access for each row execute function pc_private.grant_stamp();
 -- Private trigger functions serialize posting on the account row. No client EXECUTE access.
 create function pc_private.post_entry() returns trigger language plpgsql security definer set search_path='' as $$
@@ -90,6 +92,7 @@ begin
  select * into strict a from public.pc_accounts where workspace_id=new.workspace_id for update;
  if new.tx_date<a.opening_date or new.tx_date>(now() at time zone 'Asia/Pontianak')::date then raise exception 'Tanggal transaksi tidak valid'; end if;
  if exists(select 1 from public.pc_counts where workspace_id=new.workspace_id and report_date>=new.tx_date) then raise exception 'Periode sudah ditutup oleh Cash Opname'; end if;
+ if exists(select 1 from public.pc_entries where workspace_id=new.workspace_id and tx_date>new.tx_date) then raise exception 'Tanggal tidak boleh mendahului transaksi terakhir'; end if;
  if new.kind='refund' then
   select * into strict e from public.pc_entries where id=new.expense_id and workspace_id=new.workspace_id and kind='expense';
   if new.tx_date<e.tx_date then raise exception 'Tanggal pengembalian sebelum pengeluaran'; end if;
@@ -110,7 +113,8 @@ begin
  select * into strict a from public.pc_accounts where workspace_id=new.workspace_id for update;
  if new.report_date<a.opening_date or new.report_date>(now() at time zone 'Asia/Pontianak')::date then raise exception 'Tanggal opname tidak valid'; end if;
  if exists(select 1 from public.pc_counts where workspace_id=new.workspace_id and report_date>=new.report_date) then raise exception 'Laporan periode sudah ditutup'; end if;
- if jsonb_typeof(new.denominations)<>'object' then raise exception 'Pecahan tidak valid'; end if;
+ if new.report_date<>(coalesce((select max(report_date)+7 from public.pc_counts where workspace_id=new.workspace_id),a.opening_date+((6-extract(isodow from a.opening_date)::int+7)%7))) then raise exception 'Lengkapi laporan Sabtu secara berurutan'; end if;
+ if jsonb_typeof(new.denominations)<>'object' or new.denominations is null then raise exception 'Pecahan tidak valid'; end if;
  for pair in select * from jsonb_each_text(new.denominations) loop
   if pair.key not in ('100000','75000','50000','20000','10000','5000','2000','1000_kertas','1000_logam','500','200','100','50') or pair.value !~ '^[0-9]{1,7}$' then raise exception 'Pecahan/jumlah tidak valid'; end if;
   counted:=counted+split_part(pair.key,'_',1)::bigint*pair.value::bigint;
