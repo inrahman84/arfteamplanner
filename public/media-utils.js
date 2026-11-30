@@ -125,3 +125,32 @@ export function mediaUsersForScope(people=[],members=[],contents=[],scope='ALL',
  }
  return people.filter(p=>ids.has(p.id));
 }
+
+
+/**
+ * Build one ARF weekly/monthly KPI row for every eligible ARF creator or PIC.
+ * A contribution counts when a user authored OR was assigned to the content.
+ * This mirrors the creator/PIC filter. When those are two different users,
+ * the same post may appear in both contribution rows; do not interpret a sum
+ * of these rows as a deduplicated foundation-level publishing total.
+ */
+export function mediaArfContributorScores(people=[],members=[],contents=[],publications=[],targets=[],period='',mode='week',selectedUserId=''){
+ if(mode!=='week'&&mode!=='month')throw Error('Invalid ARF score period');
+ const currentContents=contents.filter(c=>c.scope==='ARF'&&!c.archived_at);
+ const contributors=mediaUsersForScope(people,members,currentContents,'ARF','')
+  .filter(p=>!selectedUserId||p.id===selectedUserId);
+ return contributors.map(person=>{
+  const contentIds=new Set(currentContents.filter(c=>c.created_by===person.id||c.assigned_to===person.id).map(c=>c.id));
+  const userPosts=publications.filter(p=>p.school_id==null&&contentIds.has(p.content_id));
+  const result=mode==='week'
+   ?mediaWeeklyScore(null,period,userPosts,targets)
+   :mediaMonthlyScore(null,period,userPosts,targets);
+  return {...result,user_id:person.id,coordinator:person.full_name||'Pengguna ARF',
+   school:{id:null,name:'ARF',regional:'Yayasan'}};
+ }).sort((a,b)=>a.coordinator.localeCompare(b.coordinator,'id'));
+}
+
+export function mediaContentStatusCounts(contents=[],statuses=['Planned','In Production','In Review','Revision','Approved','Scheduled','Published']){
+ const rows=statuses.map(status=>({status,count:contents.filter(c=>!c.archived_at&&c.status===status).length}));
+ return {total:rows.reduce((total,row)=>total+row.count,0),rows};
+}
