@@ -109,6 +109,8 @@ jobs:
           "${DB[@]}" -f tests/db/petty-cash-two-step.sql
           "${DB[@]}" -f sql/025_petty_cash_revoke_access.sql
           "${DB[@]}" -f tests/db/petty-cash-revoke.sql
+          "${DB[@]}" -f sql/026_petty_cash_edit.sql
+          "${DB[@]}" -f tests/db/petty-cash-edit.sql
       - name: Stop and destroy disposable local database
         if: always()
         run: npx --yes supabase@2.121.0 stop --no-backup || true
