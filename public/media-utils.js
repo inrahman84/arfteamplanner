@@ -128,24 +128,37 @@ export function mediaUsersForScope(people=[],members=[],contents=[],scope='ALL',
 
 
 /**
- * Build one ARF weekly/monthly KPI row for every eligible ARF creator or PIC.
- * A contribution counts when a user authored OR was assigned to the content.
- * This mirrors the creator/PIC filter. When those are two different users,
- * the same post may appear in both contribution rows; do not interpret a sum
- * of these rows as a deduplicated foundation-level publishing total.
+ * Dashboard PIC choices are drawn ONLY from active Content Workspace records:
+ * the designated assigned_to, never created_by alone. Supports ARF, schools,
+ * and the combined scope without surfacing users from other institutions.
+ */
+export function mediaPicsForScope(people=[],contents=[],scope='ALL',schoolId=''){
+ if(!['ALL','ARF','SCHOOL'].includes(scope))throw Error('Invalid Media Hub scope');
+ const ids=new Set(contents.filter(c=>
+  !c.archived_at&&
+  (scope==='ALL'||c.scope===scope)&&
+  (!schoolId||c.school_id===schoolId)&&
+  c.assigned_to
+ ).map(c=>c.assigned_to));
+ return people.filter(p=>ids.has(p.id));
+}
+
+/**
+ * ARF score rows are per actual PIC, not every member or content author.
+ * A post contributes only to the PIC specified in Content Workspace.
  */
 export function mediaArfContributorScores(people=[],members=[],contents=[],publications=[],targets=[],period='',mode='week',selectedUserId=''){
  if(mode!=='week'&&mode!=='month')throw Error('Invalid ARF score period');
  const currentContents=contents.filter(c=>c.scope==='ARF'&&!c.archived_at);
- const contributors=mediaUsersForScope(people,members,currentContents,'ARF','')
+ const contributors=mediaPicsForScope(people,currentContents,'ARF')
   .filter(p=>!selectedUserId||p.id===selectedUserId);
  return contributors.map(person=>{
-  const contentIds=new Set(currentContents.filter(c=>c.created_by===person.id||c.assigned_to===person.id).map(c=>c.id));
+  const contentIds=new Set(currentContents.filter(c=>c.assigned_to===person.id).map(c=>c.id));
   const userPosts=publications.filter(p=>p.school_id==null&&contentIds.has(p.content_id));
   const result=mode==='week'
    ?mediaWeeklyScore(null,period,userPosts,targets)
    :mediaMonthlyScore(null,period,userPosts,targets);
-  return {...result,user_id:person.id,coordinator:person.full_name||'Pengguna ARF',
+  return {...result,user_id:person.id,coordinator:person.full_name||'PIC ARF',
    school:{id:null,name:'ARF',regional:'Yayasan'}};
  }).sort((a,b)=>a.coordinator.localeCompare(b.coordinator,'id'));
 }
