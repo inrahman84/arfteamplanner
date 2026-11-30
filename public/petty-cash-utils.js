@@ -1,0 +1,12 @@
+export const denominations=[['100000','Rp100.000 kertas'],['75000','Rp75.000 kertas'],['50000','Rp50.000 kertas'],['20000','Rp20.000 kertas'],['10000','Rp10.000 kertas'],['5000','Rp5.000 kertas'],['2000','Rp2.000 kertas'],['1000_kertas','Rp1.000 kertas'],['1000_logam','Rp1.000 logam'],['500','Rp500 logam'],['200','Rp200 logam'],['100','Rp100 logam'],['50','Rp50 logam']];
+export function physicalAmount(d){return denominations.reduce((s,[key])=>s+Number(key.split('_')[0])*Number(d[key]||0),0);}
+export function localDay(date=new Date()){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Pontianak',year:'numeric',month:'2-digit',day:'2-digit'}).format(date);}
+export function lastSaturday(day){const d=new Date(day+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+1)%7);return d.toISOString().slice(0,10);}
+export function ledger(opening,entries){
+ let balance=Number(opening),refunds=0;const paid=new Map();
+ for(const x of entries)if(x.kind==='refund'){refunds+=Number(x.amount);paid.set(x.expense_id,(paid.get(x.expense_id)||0)+Number(x.amount));}
+ const rows=[...entries].sort((a,b)=>a.tx_date.localeCompare(b.tx_date)||a.created_at.localeCompare(b.created_at)||a.id.localeCompare(b.id)).map(x=>{const n=Number(x.amount);balance+=x.kind==='refund'?n:-n;const refunded=paid.get(x.id)||0,remaining=n-refunded;return {...x,amount:n,balance,refunded,remaining,status:x.kind==='refund'?'Pengembalian':remaining===0?'Selesai':refunded?'Sebagian':'Outstanding'};});
+ const active=rows.filter(x=>x.kind==='expense'&&x.remaining>0);return {balance,refunds,rows,active,outstanding:active.reduce((s,x)=>s+x.remaining,0)};
+}
+
+export function missingSaturdays(opening,today,reported){const end=lastSaturday(today),dates=[],done=new Set(reported);if(!opening||opening>end)return dates;let d=new Date(opening+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+(6-d.getUTCDay()+7)%7);while(d.toISOString().slice(0,10)<=end){const day=d.toISOString().slice(0,10);if(!done.has(day))dates.push(day);d.setUTCDate(d.getUTCDate()+7);}return dates;}
