@@ -83,4 +83,14 @@ do $$ begin
  raise exception 'Revoked insert allowed' using errcode='ZX001';
  exception when others then if sqlstate='ZX001' then raise; end if; end;
 end $$;
+reset role;
+update public.profiles set full_name='Admin' where id='10000000-0000-4000-8000-000000000005';
+set local role authenticated;
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
+do $$ begin
+ begin
+ update public.pc_access set enabled=true where workspace_id='20000000-0000-4000-8000-000000000001' and user_id='10000000-0000-4000-8000-000000000005';
+ raise exception 'Generic Admin grant accepted' using errcode='ZX001';
+ exception when others then if sqlstate='ZX001' then raise; end if; end;
+end $$;
 rollback;

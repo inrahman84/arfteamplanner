@@ -58,10 +58,10 @@ create table public.pc_counts (
  unique(workspace_id,report_date)
 );
 create function public.pc_admin(w uuid) returns boolean language sql stable security invoker set search_path='' as $$
- select coalesce(public.has_workspace_role(w,array['super_admin','admin']),false)
+ select coalesce(public.has_workspace_role(w,array['super_admin','admin']),false) and not exists(select 1 from public.profiles p where p.id=(select auth.uid()) and (lower(trim(p.full_name))='admin' or lower(trim(coalesce(p.username,'')))='admin'))
 $$;
 create function public.pc_allowed(w uuid) returns boolean language sql stable security invoker set search_path='' as $$
- select public.pc_admin(w) or (coalesce(public.has_workspace_role(w,array['super_admin','manager','assistant_manager','specialist','admin','officer']),false) and exists(select 1 from public.pc_access a where a.workspace_id=w and a.user_id=(select auth.uid()) and a.enabled))
+ select not exists(select 1 from public.profiles p where p.id=(select auth.uid()) and (lower(trim(p.full_name))='admin' or lower(trim(coalesce(p.username,'')))='admin')) and (public.pc_admin(w) or (coalesce(public.has_workspace_role(w,array['super_admin','manager','assistant_manager','specialist','admin','officer']),false) and exists(select 1 from public.pc_access a where a.workspace_id=w and a.user_id=(select auth.uid()) and a.enabled)))
 $$;
 revoke all on function public.pc_admin(uuid),public.pc_allowed(uuid) from public,anon;
 grant execute on function public.pc_admin(uuid),public.pc_allowed(uuid) to authenticated;
@@ -86,9 +86,11 @@ create policy pc_entries_read on public.pc_entries for select to authenticated u
 create policy pc_entries_insert on public.pc_entries for insert to authenticated with check(public.pc_menu_allowed(workspace_id,case when kind='expense' then 'monitoring' else 'refund' end) and created_by=(select auth.uid()));
 create policy pc_counts_read on public.pc_counts for select to authenticated using(public.pc_allowed(workspace_id));
 create policy pc_counts_insert on public.pc_counts for insert to authenticated with check(public.pc_menu_allowed(workspace_id,'opname') and created_by=(select auth.uid()));
-create function pc_private.grant_stamp() returns trigger language plpgsql set search_path='' as $$
+create function pc_private.grant_stamp() returns trigger language plpgsql security definer set search_path='' as $$
 begin
  if tg_op='UPDATE' and (new.workspace_id<>old.workspace_id or new.user_id<>old.user_id) then raise exception 'Identitas akses tidak dapat diubah'; end if;
+ if auth.uid() is null or not public.pc_admin(new.workspace_id) then raise exception 'Akses ditolak';end if;
+ if new.enabled and exists(select 1 from public.profiles p where p.id=new.user_id and (lower(trim(p.full_name))='admin' or lower(trim(coalesce(p.username,'')))='admin')) then raise exception 'Pengguna generik Admin tidak dapat diberi akses Petty Cash';end if;
  new.changed_by=auth.uid(); new.changed_at=now(); return new;
 end $$;
 revoke all on function pc_private.grant_stamp() from public,anon,authenticated;
@@ -174,6 +176,7 @@ begin
  if tg_op='UPDATE' and exists(select 1 from public.pc_counts c where c.workspace_id=new.workspace_id and not exists(select 1 from public.pc_approvals p where p.count_id=c.id and p.stage='approved')) then raise exception 'Selesaikan laporan yang menunggu approval sebelum mengganti petugas';end if;
  if not exists(select 1 from public.workspace_members m where m.workspace_id=new.workspace_id and m.user_id=new.officer_id and m.role='officer') then raise exception 'Penyusun harus Officer';end if;
  foreach a in array array[new.officer_id,new.manager_id,new.director_id] loop
+  if exists(select 1 from public.profiles p where p.id=a and (lower(trim(p.full_name))='admin' or lower(trim(coalesce(p.username,'')))='admin')) then raise exception 'Pengguna generik Admin tidak dapat menjadi petugas approval';end if;
   if not exists(select 1 from public.workspace_members m where m.workspace_id=new.workspace_id and m.user_id=a and (m.role in ('super_admin','admin') or exists(select 1 from public.pc_access g where g.workspace_id=m.workspace_id and g.user_id=a and g.enabled))) then raise exception 'Petugas harus memiliki akses Petty Cash';end if;
  end loop;return new;
 end $$;

@@ -57,11 +57,12 @@ async function load(){if(DEMO){loadDemo();return;}
  if(!M.ws)return;
  const filter='&workspace_id=eq.'+q(M.ws);
  const own=await get('workspace_members',filter+'&user_id=eq.'+q(store.user.id));
+ const profile=await store.getProfile();if(excludedProfile(profile))return;
  M.admin=['super_admin','admin'].includes(own[0]?.role);
  M.grants=await get('pc_access',filter);
  M.access=!!own.length&&(M.admin||M.grants.some(g=>g.user_id===store.user.id&&g.enabled));
  if(!M.access)return;
- if(M.admin){M.members=await get('workspace_members',filter);const ids=M.members.map(m=>m.user_id);if(ids.length)M.people=await store.rest('profiles','GET','?select=id,full_name,username&id=in.('+ids.map(q).join(',')+')');}
+ if(M.admin){M.members=await get('workspace_members',filter);const ids=M.members.map(m=>m.user_id);if(ids.length)M.people=await store.rest('profiles','GET','?select=id,full_name,username&id=in.('+ids.map(q).join(',')+')');const excluded=new Set(M.people.filter(excludedProfile).map(p=>p.id));M.members=M.members.filter(m=>!excluded.has(m.user_id));M.people=M.people.filter(p=>!excluded.has(p.id));}
  M.account=(await get('pc_accounts',filter))[0]||null;
  M.approvalRoles=(await get('pc_approval_roles',filter))[0]||null;if(M.account)[M.entries,M.counts,M.approvals]=await Promise.all([all('pc_entries',filter+'&order=tx_date.asc,created_at.asc,id.asc'),all('pc_counts',filter+'&order=report_date.desc,id.asc'),all('pc_approvals',filter+'&order=created_at.asc,id.asc')]);
 }
@@ -79,6 +80,7 @@ function opname(l){
 }
 function filtered(l){return l.rows.filter(x=>(!M.from||x.tx_date>=M.from)&&(!M.to||x.tx_date<=M.to));}
 function recap(l){const rows=filtered(l),credit=rows.reduce((s,x)=>s+(x.kind==='expense'?x.amount:0),0),debit=rows.reduce((s,x)=>s+(x.kind==='refund'?x.amount:0),0),closing=l.rows.filter(x=>!M.to||x.tx_date<=M.to).at(-1)?.balance??Number(M.account.opening_balance);return panel('Rekapitulasi Seluruh Transaksi','<div class="toolbar">'+form('filter',field('from','Dari','date',M.from)+field('to','Sampai','date',M.to),'Terapkan Filter')+'<span>'+e(M.from||'Awal')+' — '+e(M.to||'Terakhir')+'</span><button id="export">Unduh CSV</button><button id="print">Cetak Rekapitulasi</button></div>'+'<div class="pc-totals"><div><small>Total Kredit</small><strong>'+rp(credit)+'</strong></div><div><small>Total Debit</small><strong>'+rp(debit)+'</strong></div><div><small>Total Saldo</small><strong>'+rp(closing)+'</strong></div></div>'+'<p class="muted">Total Saldo adalah saldo akhir sampai tanggal akhir filter, bukan penjumlahan saldo berjalan.</p>'+table(['No','Tanggal','Uraian','Debit','Kredit','Saldo','Keterangan','Nomor Bukti','Link Bukti','Status'],rows.map((x,i)=>[i+1,e(x.tx_date),e(x.description),rp(x.kind==='refund'?x.amount:0),rp(x.kind==='expense'?x.amount:0),rp(x.balance),e(x.notes),e(x.reference),proof(x),e(x.status)])));}
+const excludedProfile=p=>[p?.full_name,p?.username].some(v=>String(v||'').trim().toLowerCase()==='admin');
 const grantFor=id=>M.grants.find(g=>g.user_id===id);
 const adminMember=m=>['super_admin','admin'].includes(m?.role);
 const approvalLevel=id=>keys.find(k=>M.approvalRoles?.[k]===id)||'';
@@ -95,7 +97,7 @@ function openUser(kind,id=''){
  forms.user={title:adding?'Tambah Pengguna':kind==='grant'?'Berikan Akses':'Edit Pengguna',html:inlineForm('user','<input type="hidden" name="user_id" value="'+e(id)+'"><input type="hidden" name="mode" value="'+e(kind)+'">'+choice+creds+menus+level,'Simpan Pengguna')};showForm('user');
 }
 async function saveUser(f){
- if(!M.admin)throw Error('Hanya administrator yang berwenang.');
+ if(!M.admin)throw Error('Hanya administrator yang berwenang.');if([f.full_name,f.username].some(v=>String(v||'').trim().toLowerCase()==='admin'))throw Error('Pengguna generik Admin tidak digunakan pada modul Petty Cash.');
  const mode=f.mode,id=f.user_id||f.existing_id||crypto.randomUUID(),existing=M.members.find(m=>m.user_id===id),admin=adminMember(existing),menus=admin?[...menuKeys]:menuKeys.filter(k=>f['menu_'+k]==='on');
  if(!admin&&!menus.length)throw Error('Pilih minimal satu menu.');
  if(f.level&&!menus.includes('opname'))throw Error('Tingkat approval memerlukan akses Cash Opname.');
