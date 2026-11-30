@@ -1,0 +1,5 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {ledger,lastSaturday,localDay,physicalAmount} from '../public/petty-cash-utils.js';
+const tx=(id,kind,amount,date,expense_id=null)=>({id,kind,amount,tx_date:date,created_at:date+'T00:00:00Z',expense_id});
+test('full refund removes active expense, preserves both ledger records',()=>{const l=ledger(50000000,[tx('a','expense',3440000,'2026-07-23'),tx('b','refund',3440000,'2026-11-24','a')]);assert.equal(l.active.length,0);assert.equal(l.rows.length,2);assert.equal(l.balance,50000000);});
+test('partial refund remains active at remaining value',()=>{const l=ledger(50000000,[tx('a','expense',30000000,'2026-09-24'),tx('b','refund',10000000,'2026-11-25','a')]);assert.equal(l.outstanding,20000000);assert.equal(l.balance,30000000);assert.equal(l.active[0].status,'Sebagian');});
+test('physical count from workbook and Saturday WIB',()=>{assert.equal(physicalAmount({'100000':220,'50000':265,'20000':1,'10000':7,'2000':11,'500':1}),35362500);assert.equal(lastSaturday('2026-11-30'),'2026-11-28');assert.equal(localDay(new Date('2026-11-27T17:00:00Z')),'2026-11-28');});
