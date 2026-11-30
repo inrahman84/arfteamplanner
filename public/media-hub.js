@@ -3,11 +3,11 @@ import {store,isConnected} from './store.js';
 import {safe,validAttachment} from './core.js';
 import {createMediaPerformanceXlsx} from './media-export.js';
 import {loadJsPDF} from './pdf-report.js';
-import {mediaWeekStart,mediaWeeklyScore,mediaMonthlyScore,mediaMonthMondays,mediaPeriodFor,mediaRoleLabel,mediaStatuses,mediaUsersForScope,mediaArfContributorScores,mediaContentStatusCounts} from './media-utils.js';
+import {mediaWeekStart,mediaWeeklyScore,mediaMonthlyScore,mediaMonthMondays,mediaPeriodFor,mediaRoleLabel,mediaStatuses,mediaUsersForScope,mediaArfContributorScores,mediaContentStatusCounts,mediaPicsForScope} from './media-utils.js';
 
 const root=document.getElementById('media-root');
 const PLATFORM=['Instagram','TikTok'];
-const MENU=['Dashboard','Content Workspace','Content Calendar','Content Table','Published Content','Archive','Review & Feedback','Performance Analytics','Administration','User & Role Management'];
+const MENU=['Dashboard','Content Workspace','Content Calendar','Content Table','Published Content','Review & Feedback','Performance Analytics','Administration','User & Role Management','Archive'];
 const statusOptions=['Planned','In Production','In Review','Revision','Approved','Scheduled','Published'];
 const M={view:'Dashboard',member:null,profile:null,schools:[],accounts:[],targets:[],categories:[],contents:[],publications:[],metrics:[],reviews:[],members:[],people:[],school:'',platform:'',week:mediaWeekStart(),month:new Date().toISOString().slice(0,7),scope:'ALL',userFilter:'',modal:null,editing:null,busy:false,error:'',toast:'',mobileMenu:false};
 const central=()=>['ARF_MANAGER','ARF_MEDIA_COORDINATOR'].includes(M.member?.role);
@@ -65,7 +65,9 @@ async function refresh(){
 const contentSchool=c=>c.scope==='ARF'?'ARF':schoolName(c.school_id);
 const SCOPE_VIEWS=['Dashboard','Content Workspace','Content Calendar','Content Table','Published Content','Archive','Performance Analytics'];
 const contentFiltered=()=>SCOPE_VIEWS.includes(M.view);
-const scopedFilterUsers=()=>mediaUsersForScope(M.people,M.members,M.contents,central()?M.scope:'SCHOOL',central()?M.school:userSchool());
+const scopedFilterUsers=()=>M.view==='Dashboard'
+ ?mediaPicsForScope(M.people,M.contents,central()?M.scope:'SCHOOL',central()?M.school:userSchool())
+ :mediaUsersForScope(M.people,M.members,M.contents,central()?M.scope:'SCHOOL',central()?M.school:userSchool());
 const contentMatches=(c,includeArchived=false)=>{
  if(!c||(!includeArchived&&c.archived_at))return false;
  if(!central()&&c.school_id!==userSchool())return false;
@@ -74,7 +76,7 @@ const contentMatches=(c,includeArchived=false)=>{
   if(contentFiltered()&&M.scope==='SCHOOL'&&c.scope!=='SCHOOL')return false;
   if(M.school&&c.school_id!==M.school)return false;
  }
- if(contentFiltered()&&M.userFilter&&c.created_by!==M.userFilter&&c.assigned_to!==M.userFilter)return false;
+ if(contentFiltered()&&M.userFilter&&(M.view==='Dashboard'?c.assigned_to!==M.userFilter:(c.created_by!==M.userFilter&&c.assigned_to!==M.userFilter)))return false;
  return true;
 };
 const eligibleContents=()=>M.contents.filter(contentMatches);
@@ -85,7 +87,7 @@ const publishedRecords=()=>filteredPublications().filter(p=>
 const targetPublications=()=>M.publications.filter(p=>{
  const content=M.contents.find(c=>c.id===p.content_id);
  if(central()&&contentFiltered()&&M.scope==='ARF'&&(!content||content.scope!=='ARF'||content.archived_at))return false;
- return !contentFiltered()||!M.userFilter||!!(content&&(content.created_by===M.userFilter||content.assigned_to===M.userFilter));
+ return !contentFiltered()||!M.userFilter||!!(content&&(M.view==='Dashboard'?content.assigned_to===M.userFilter:(content.created_by===M.userFilter||content.assigned_to===M.userFilter)));
 });
 const targetSchools=()=>{
  const schools=M.schools.filter(s=>s.active&&(!M.school||s.id===M.school)&&
@@ -121,7 +123,7 @@ function filters(){
  const school=central()&&(!isContent||M.scope!=='ARF')
   ?select('Sekolah/Institusi','filter_school',options(M.schools,M.school,'Seluruh Sekolah/Institusi'))
   :(!central()&&!isContent?'<span class="mh-filter-chip">Sekolah/Institusi: '+text(schoolName(userSchool()))+'</span>':'');
- const user=isContent?select('Pengguna (Pembuat/PIC)','filter_user',
+ const user=isContent?select(M.view==='Dashboard'?'Pengguna (PIC)':'Pengguna (Pembuat/PIC)','filter_user',
   options(availableUsers,M.userFilter,'Semua Pengguna','full_name')):'';
  const platform=select('Platform','filter_platform','<option value="">Instagram & TikTok</option>'+
   PLATFORM.map(p=>'<option '+(p===M.platform?'selected':'')+'>'+p+'</option>').join(''));
@@ -199,14 +201,14 @@ function dashboard(){
 }
 function scoreTable(list){
  const contributors=central()&&M.scope==='ARF'&&list.some(row=>!!row.user_id);
- const table='<div class="mh-table-wrap"><table class="mh-table"><thead><tr><th>Cakupan / Institusi</th><th>Pengguna (Pembuat/PIC)</th><th>Instagram</th><th>TikTok</th><th>Pending</th><th>Skor</th><th>Kekurangan</th></tr></thead><tbody>'+
+ const table='<div class="mh-table-wrap"><table class="mh-table"><thead><tr><th>Cakupan / Institusi</th><th>'+(M.view==='Dashboard'?'PIC':'Pengguna (Pembuat/PIC)')+'</th><th>Instagram</th><th>TikTok</th><th>Pending</th><th>Skor</th><th>Kekurangan</th></tr></thead><tbody>'+
   list.map(row=>'<tr><td><b>'+text(row.school.name)+'</b><small>'+text(row.school.regional||'')+'</small></td>'+
   '<td>'+text(row.coordinator||personBy(M.members.find(member=>row.school.id===null?member.role==='ARF_MEDIA_COORDINATOR'&&member.active:member.role==='SCHOOL_MEDIA_COORDINATOR'&&member.school_id===row.school.id&&member.active)?.user_id))+'</td>'+
   '<td>'+row.ig+'/'+row.quotaIG+'</td><td>'+row.tt+'/'+row.quotaTT+'</td><td>'+row.pending+'</td>'+
   '<td><span class="mh-score '+(row.score===100?'complete':'')+'">'+(row.eligible?row.score+'%':'N/A')+'</span></td>'+
   '<td>'+text((row.neededIG?'IG '+row.neededIG+' ':'')+(row.neededTT?'TikTok '+row.neededTT:'')||'Memenuhi')+'</td></tr>').join('')+
   (!list.length?'<tr><td colspan="7">Belum ada data untuk cakupan ini.</td></tr>':'')+'</tbody></table></div>';
- return (contributors?'<p class="mh-note">Capaian per pengguna mencakup konten yang dibuat atau ditugaskan sebagai PIC. Jika pembuat dan PIC berbeda, publikasi yang sama dapat muncul pada dua baris pengguna.</p>':'')+table;
+ return (contributors?'<p class="mh-note">Capaian per PIC hanya memperhitungkan konten yang ditugaskan kepada pengguna tersebut di Content Workspace. Pembuat konten yang bukan PIC tidak dihitung.</p>':'')+table;
 }
 const contentAction=()=>button('+ Tambah Konten','content-new');
 function workspace(){
