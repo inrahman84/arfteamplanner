@@ -10,3 +10,5 @@ export function ledger(opening,entries){
 }
 
 export function missingSaturdays(opening,today,reported){const end=lastSaturday(today),dates=[],done=new Set(reported);if(!opening||opening>end)return dates;let d=new Date(opening+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+(6-d.getUTCDay()+7)%7);while(d.toISOString().slice(0,10)<=end){const day=d.toISOString().slice(0,10);if(!done.has(day))dates.push(day);d.setUTCDate(d.getUTCDate()+7);}return dates;}
+
+export function partitionMembers(members,grants){const granted=new Set(grants.filter(g=>g.enabled).map(g=>g.user_id));const active=[],available=[];for(const m of members)(['super_admin','admin'].includes(m.role)||granted.has(m.user_id)?active:available).push(m);return {active,available};}

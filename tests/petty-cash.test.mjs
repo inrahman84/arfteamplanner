@@ -5,3 +5,6 @@ test('partial refund remains active at remaining value',()=>{const l=ledger(5000
 test('physical count from workbook and Saturday WIB',()=>{assert.equal(physicalAmount({'100000':220,'50000':265,'20000':1,'10000':7,'2000':11,'500':1}),35362500);assert.equal(lastSaturday('2026-11-30'),'2026-11-28');assert.equal(localDay(new Date('2026-11-27T17:00:00Z')),'2026-11-28');});
 
 test('weekly reporting starts on first Saturday on or after opening',()=>{assert.deepEqual(missingSaturdays('2026-11-20','2026-11-30',['2026-11-21']),['2026-11-28']);assert.deepEqual(missingSaturdays('2026-11-30','2026-11-30',[]),[]);});
+
+import {partitionMembers} from '../public/petty-cash-utils.js';
+test('revoked members disappear from active list and can be re-added',()=>{const members=[{user_id:'a',role:'super_admin'},{user_id:'b',role:'officer'},{user_id:'c',role:'officer'}];const active=partitionMembers(members,[{user_id:'b',enabled:true},{user_id:'c',enabled:false}]);assert.deepEqual(active.active.map(m=>m.user_id),['a','b']);assert.deepEqual(active.available.map(m=>m.user_id),['c']);const revoked=partitionMembers(members,[{user_id:'b',enabled:false}]);assert.deepEqual(revoked.active.map(m=>m.user_id),['a']);assert.deepEqual(revoked.available.map(m=>m.user_id),['b','c']);});
