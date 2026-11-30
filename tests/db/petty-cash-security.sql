@@ -36,18 +36,18 @@ insert into public.pc_entries(workspace_id,tx_date,kind,description,amount,expen
 values ('20000000-0000-4000-8000-000000000001','2020-01-04','refund','Final',20000000,'70000000-0000-4000-8000-000000000001','TEST2','Test proof','https://example.invalid/proof2');
 insert into public.pc_counts(id,workspace_id,report_date,denominations)
 values ('80000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','2020-01-04','{"100000":500}');
-do $ begin
+do $$ begin
  begin
  insert into public.pc_approvals(workspace_id,count_id,stage) values ('20000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000001','approved');
  raise exception 'Out of sequence approval accepted' using errcode='ZX001';
  exception when others then if sqlstate='ZX001' then raise; end if; end;
-end $;
+end $$;
 insert into public.pc_approvals(workspace_id,count_id,stage) values ('20000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000001','prepared');
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
 insert into public.pc_approvals(workspace_id,count_id,stage) values ('20000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000001','reviewed');
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000006',true);
 insert into public.pc_approvals(workspace_id,count_id,stage) values ('20000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000001','approved');
-do $ begin if (select count(*) from public.pc_approvals)<>3 then raise exception 'Approval sequence failed';end if;end $;
+do $$ begin if (select count(*) from public.pc_approvals)<>3 then raise exception 'Approval sequence failed';end if;end $$;
 select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000005',true);
 do $$ begin
  if not exists(select 1 from public.pc_counts where physical_total=50000000 and book_balance=50000000 and difference=0 and pending_reimbursement=0) then raise exception 'Opname reconciliation wrong'; end if;
