@@ -63,7 +63,9 @@ test('All five requested content views share the same scoped options and depende
  const source=readFileSync(new URL('../public/media-hub.js',import.meta.url),'utf8');
  for(const menu of ['Content Workspace','Content Calendar','Content Table','Published Content','Performance Analytics'])
   assert.ok(source.includes("'"+menu+"'"),menu);
- assert.ok(source.includes('const scopedFilterUsers=()=>mediaUsersForScope('));
+ assert.ok(source.includes("const scopedFilterUsers=()=>M.view==='Dashboard'"));
+ assert.ok(source.includes("mediaPicsForScope(M.people,M.contents"));
+ assert.ok(source.includes("mediaUsersForScope(M.people,M.members,M.contents"),'Other content pages retain creator/PIC filtering');
  assert.match(source,/const availableUsers=isContent\?scopedFilterUsers\(\):\[\];/);
  assert.match(source,/if\(n==='filter_school'\)\{M\.school=e\.target\.value;M\.userFilter='';render\(\);\}/);
  assert.match(source,/if\(n==='filter_scope'\)\{[\s\S]{0,310}M\.school='';M\.userFilter='';render\(\);/);
