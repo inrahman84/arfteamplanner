@@ -12,3 +12,12 @@ export function ledger(opening,entries){
 export function missingSaturdays(opening,today,reported){const end=lastSaturday(today),dates=[],done=new Set(reported);if(!opening||opening>end)return dates;let d=new Date(opening+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+(6-d.getUTCDay()+7)%7);while(d.toISOString().slice(0,10)<=end){const day=d.toISOString().slice(0,10);if(!done.has(day))dates.push(day);d.setUTCDate(d.getUTCDate()+7);}return dates;}
 
 export function partitionMembers(members,grants){const granted=new Set(grants.filter(g=>g.enabled).map(g=>g.user_id));const active=[],available=[];for(const m of members)(['super_admin','admin'].includes(m.role)||granted.has(m.user_id)?active:available).push(m);return {active,available};}
+
+export function financeSummary(view,opening,l,from='',to=''){
+ if(view==='Dashboard')return [['Saldo Awal',Number(opening)],['Saldo Kas Menurut Buku',l.balance],['Penggunaan Belum Kembali',l.outstanding],['Total Pengembalian',l.refunds]];
+ if(view==='Monitoring Dana Kas/Petty Cash')return [['Total Kredit',l.active.reduce((s,x)=>s+x.amount,0)],['Total Saldo',l.balance],['Sisa Outstanding',l.outstanding]];
+ if(view==='Pengembalian Dana')return [['Total Debit',l.refunds],['Total Saldo',l.balance],['Sisa Outstanding',l.outstanding]];
+ if(view==='Rekapitulasi'){const rows=l.rows.filter(x=>(!from||x.tx_date>=from)&&(!to||x.tx_date<=to));return [['Total Kredit',rows.reduce((s,x)=>s+(x.kind==='expense'?x.amount:0),0)],['Total Debit',rows.reduce((s,x)=>s+(x.kind==='refund'?x.amount:0),0)],['Total Saldo',l.rows.filter(x=>!to||x.tx_date<=to).at(-1)?.balance??Number(opening)]];}
+ return [];
+}
+export function financeColumnWeights(headers){const weights={'No':0.45,'Tanggal':1.1,'Uraian':2.0,'Keterangan':1.65,'Kredit':1.1,'Debit':1.1,'Dikembalikan':1.15,'Sisa':1.1,'Saldo':1.15,'Nomor Bukti':1,'Link Bukti':1.15,'Status':1,'Aksi':0.8};return headers.map(h=>weights[h]||1);}
