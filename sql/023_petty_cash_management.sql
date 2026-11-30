@@ -160,7 +160,7 @@ create policy pc_roles_insert on public.pc_approval_roles for insert to authenti
 create policy pc_roles_update on public.pc_approval_roles for update to authenticated using(public.pc_admin(workspace_id)) with check(public.pc_admin(workspace_id));
 create policy pc_approvals_read on public.pc_approvals for select to authenticated using(public.pc_allowed(workspace_id));
 create policy pc_approvals_insert on public.pc_approvals for insert to authenticated with check(public.pc_allowed(workspace_id) and actor_id=auth.uid());
-create function pc_private.validate_approval_roles() returns trigger language plpgsql security definer set search_path='' as $
+create function pc_private.validate_approval_roles() returns trigger language plpgsql security definer set search_path='' as $$
 declare a uuid;
 begin
  if auth.uid() is null or not public.pc_admin(new.workspace_id) then raise exception 'Akses ditolak';end if;
@@ -170,16 +170,16 @@ begin
  foreach a in array array[new.officer_id,new.manager_id,new.director_id] loop
   if not exists(select 1 from public.workspace_members m where m.workspace_id=new.workspace_id and m.user_id=a and (m.role in ('super_admin','admin') or exists(select 1 from public.pc_access g where g.workspace_id=m.workspace_id and g.user_id=a and g.enabled))) then raise exception 'Petugas harus memiliki akses Petty Cash';end if;
  end loop;return new;
-end $;
+end $$;
 revoke all on function pc_private.validate_approval_roles() from public,anon,authenticated;
 create trigger pc_validate_approval_roles before insert or update on public.pc_approval_roles for each row execute function pc_private.validate_approval_roles();
-create function pc_private.guard_count_officer() returns trigger language plpgsql security definer set search_path='' as $
+create function pc_private.guard_count_officer() returns trigger language plpgsql security definer set search_path='' as $$
 begin
  if auth.uid() is null or not public.pc_allowed(new.workspace_id) or not exists(select 1 from public.pc_approval_roles r join public.workspace_members m on m.workspace_id=r.workspace_id and m.user_id=r.officer_id where r.workspace_id=new.workspace_id and r.officer_id=auth.uid() and m.role='officer') then raise exception 'Hanya Officer yang ditunjuk dapat menyusun laporan';end if;return new;
-end $;
+end $$;
 revoke all on function pc_private.guard_count_officer() from public,anon,authenticated;
 create trigger pc_a_guard_count_officer before insert on public.pc_counts for each row execute function pc_private.guard_count_officer();
-create function pc_private.post_approval() returns trigger language plpgsql security definer set search_path='' as $
+create function pc_private.post_approval() returns trigger language plpgsql security definer set search_path='' as $$
 declare r public.pc_approval_roles%rowtype; c public.pc_counts%rowtype; n int; expected text; assigned uuid;
 begin
  if auth.uid() is null or not public.pc_allowed(new.workspace_id) then raise exception 'Akses ditolak';end if;
@@ -190,7 +190,7 @@ begin
  if expected is null or new.stage<>expected or auth.uid()<>assigned then raise exception 'Tahap atau petugas approval tidak sesuai';end if;
  if new.stage='prepared' and (c.created_by<>auth.uid() or not exists(select 1 from public.workspace_members m where m.workspace_id=new.workspace_id and m.user_id=auth.uid() and m.role='officer')) then raise exception 'Hanya Officer penyusun yang dapat mengajukan';end if;
  new.actor_id=auth.uid();new.created_at=now();select coalesce(nullif(trim(p.full_name),''),auth.uid()::text) into new.actor_name from public.profiles p where p.id=auth.uid();new.actor_name=coalesce(new.actor_name,auth.uid()::text);return new;
-end $;
+end $$;
 revoke all on function pc_private.post_approval() from public,anon,authenticated;
 create trigger pc_post_approval before insert on public.pc_approvals for each row execute function pc_private.post_approval();
 commit;
