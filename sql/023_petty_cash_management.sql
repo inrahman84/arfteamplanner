@@ -6,6 +6,7 @@ create table public.pc_access (
  workspace_id uuid not null references public.workspaces(id) on delete cascade,
  user_id uuid not null references auth.users(id) on delete cascade,
  enabled boolean not null default true,
+ menus text[] not null default array['dashboard','monitoring','refund','opname','recap']::text[] check(menus <@ array['dashboard','monitoring','refund','opname','recap']::text[]),
  changed_by uuid default auth.uid() references auth.users(id) on delete set null,
  changed_at timestamptz not null default now(),
  primary key(workspace_id,user_id),
@@ -64,6 +65,11 @@ create function public.pc_allowed(w uuid) returns boolean language sql stable se
 $$;
 revoke all on function public.pc_admin(uuid),public.pc_allowed(uuid) from public,anon;
 grant execute on function public.pc_admin(uuid),public.pc_allowed(uuid) to authenticated;
+create function public.pc_menu_allowed(w uuid, menu_key text) returns boolean language sql stable security invoker set search_path='' as $$
+ select public.pc_admin(w) or (public.pc_allowed(w) and exists(select 1 from public.pc_access a where a.workspace_id=w and a.user_id=(select auth.uid()) and a.enabled and menu_key=any(a.menus)))
+$$;
+revoke all on function public.pc_menu_allowed(uuid,text) from public,anon;
+grant execute on function public.pc_menu_allowed(uuid,text) to authenticated;
 alter table public.pc_access enable row level security;
 alter table public.pc_accounts enable row level security;
 alter table public.pc_entries enable row level security;
@@ -77,9 +83,9 @@ create policy pc_grants_update on public.pc_access for update to authenticated u
 create policy pc_accounts_read on public.pc_accounts for select to authenticated using(public.pc_allowed(workspace_id));
 create policy pc_accounts_insert on public.pc_accounts for insert to authenticated with check(public.pc_admin(workspace_id) and created_by=(select auth.uid()) and opening_date<=(now() at time zone 'Asia/Pontianak')::date);
 create policy pc_entries_read on public.pc_entries for select to authenticated using(public.pc_allowed(workspace_id));
-create policy pc_entries_insert on public.pc_entries for insert to authenticated with check(public.pc_allowed(workspace_id) and created_by=(select auth.uid()));
+create policy pc_entries_insert on public.pc_entries for insert to authenticated with check(public.pc_menu_allowed(workspace_id,case when kind='expense' then 'monitoring' else 'refund' end) and created_by=(select auth.uid()));
 create policy pc_counts_read on public.pc_counts for select to authenticated using(public.pc_allowed(workspace_id));
-create policy pc_counts_insert on public.pc_counts for insert to authenticated with check(public.pc_allowed(workspace_id) and created_by=(select auth.uid()));
+create policy pc_counts_insert on public.pc_counts for insert to authenticated with check(public.pc_menu_allowed(workspace_id,'opname') and created_by=(select auth.uid()));
 create function pc_private.grant_stamp() returns trigger language plpgsql set search_path='' as $$
 begin
  if tg_op='UPDATE' and (new.workspace_id<>old.workspace_id or new.user_id<>old.user_id) then raise exception 'Identitas akses tidak dapat diubah'; end if;
@@ -159,7 +165,7 @@ create policy pc_roles_read on public.pc_approval_roles for select to authentica
 create policy pc_roles_insert on public.pc_approval_roles for insert to authenticated with check(public.pc_admin(workspace_id));
 create policy pc_roles_update on public.pc_approval_roles for update to authenticated using(public.pc_admin(workspace_id)) with check(public.pc_admin(workspace_id));
 create policy pc_approvals_read on public.pc_approvals for select to authenticated using(public.pc_allowed(workspace_id));
-create policy pc_approvals_insert on public.pc_approvals for insert to authenticated with check(public.pc_allowed(workspace_id) and actor_id=auth.uid());
+create policy pc_approvals_insert on public.pc_approvals for insert to authenticated with check(public.pc_menu_allowed(workspace_id,'opname') and actor_id=auth.uid());
 create function pc_private.validate_approval_roles() returns trigger language plpgsql security definer set search_path='' as $$
 declare a uuid;
 begin
