@@ -363,10 +363,12 @@ function users(){
  '</tbody></table></div></section>';
 }
 
+const commentPersonName=(id,content)=>M.people.find(p=>p.id===id)?.full_name||
+ (id===content?.created_by?'Pembuat Konten':id===content?.assigned_to?'PIC Konten':personBy(id));
 function contentCommentsPanel(content){
  const rows=content.id?M.comments.filter(comment=>comment.content_id===content.id):[];
- const commentRows=rows.map(comment=>'<article class="mh-comment"><div class="mh-comment-meta"><strong>'+text(personBy(comment.author_id))+'</strong><small>'+fmt(comment.created_at)+'</small></div>'+
- (comment.mention_user_id?'<span class="mh-comment-mention">@'+text(personBy(comment.mention_user_id))+'</span>':'')+
+ const commentRows=rows.map(comment=>'<article class="mh-comment"><div class="mh-comment-meta"><strong>'+text(commentPersonName(comment.author_id,content))+'</strong><small>'+fmt(comment.created_at)+'</small></div>'+
+ (comment.mention_user_id?'<span class="mh-comment-mention">@'+text(commentPersonName(comment.mention_user_id,content))+'</span>':'')+
  '<p>'+text(comment.body)+'</p></article>').join('');
  return '<aside class="mh-comments-panel" aria-label="Komentar konten"><div class="mh-comments-head"><h3>Komentar & Diskusi</h3><small>'+(content.id?rows.length+' komentar':'Konten baru')+'</small></div>'+
  '<div class="mh-comment-list">'+(rows.length?commentRows:'<p class="mh-note">Belum ada komentar pada konten ini.</p>')+'</div>'+
@@ -518,7 +520,7 @@ function syncModalFields(form){
    const unique=[...new Set(ids)];
    tagged.innerHTML='<option value="">Tanpa tag</option>'+unique.map(id=>
     '<option value="'+text(id)+'" '+(id===selected?'selected':'')+'>'+
-    text(id===field('assigned_to')?.value?'PIC · '+personBy(id):'Pembuat · '+personBy(id))+'</option>').join('');
+    text(id===field('assigned_to')?.value?'PIC · '+commentPersonName(id,M.editing||{assigned_to:id}):'Pembuat · '+commentPersonName(id,M.editing||{created_by:id}))+'</option>').join('');
   }
   const publish=field('publish_platform');
   if(publish){
