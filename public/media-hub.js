@@ -585,7 +585,7 @@ async function createOrUpdate(table,record,id){
  if(id)return store.rest(table,'PATCH','?id=eq.'+escapeId(id),record);
  return store.rest(table,'POST','',record);
 }
-async function handleSubmit(form){
+async function handleSubmit(form,draftComment=null){
  const values=formData(form);
  if(form.id==='mh-content-form'){
   const current=M.editing,scope=userSchool()?'SCHOOL':values.scope;
@@ -594,6 +594,12 @@ async function handleSubmit(form){
   if(current?.id&&(scope!==current.scope||schoolId!==(current.school_id||null)))throw Error('Cakupan dan sekolah konten lama tidak dapat diubah; buat konten baru.');
   if(!picCandidates(scope,schoolId).some(p=>p.id===values.assigned_to))throw Error('PIC harus pengguna aktif sesuai cakupan dan sekolah/institusi.');
   if(!values.status)throw Error('Pilih status produksi.');
+  const planned=[...form.querySelectorAll('[name="planned_platforms"]:checked')].map(input=>input.value);
+  if(!planned.length||planned.some(p=>!PLATFORM.includes(p)))throw Error('Pilih minimal satu Platform Konten: Instagram atau TikTok.');
+  if(M.publications.some(post=>post.content_id===current?.id&&!planned.includes(post.platform)))
+   throw Error('Platform yang telah memiliki riwayat publikasi tidak boleh dihapus dari rencana konten.');
+  if(draftComment?.mentionUserId&&![values.assigned_to,current?.created_by||store.user.id].includes(draftComment.mentionUserId))
+   throw Error('Tag hanya dapat diberikan kepada pembuat atau PIC konten.');
   if(values.asset_url&&!validAttachment(values.asset_url))throw Error('Link asset harus menggunakan HTTPS.');
   if(!values.category_id||!values.assigned_to||!values.planned_at||!values.brief?.trim())throw Error('Kategori, PIC, Brief dan Jadwal wajib diisi.');
   if(['Approved','Revision'].includes(values.status)&&(!current||current.status!==values.status))
@@ -606,7 +612,7 @@ async function handleSubmit(form){
   const payload={title:values.title.trim(),category_id:values.category_id,brief:values.brief.trim(),caption:(values.caption||'').trim(),
    asset_url:values.asset_url||null,assigned_to:values.assigned_to,
    planned_at:toIso(values.planned_at),status:needsProof?current.status:values.status,
-   content_format:values.content_format||'Video Reels',strategic:!!values.strategic,
+   content_format:values.content_format||'Video Reels',planned_platforms:planned,strategic:!!values.strategic,
    consent_checked:!!values.consent_checked,copyright_checked:!!values.copyright_checked,
    accuracy_checked:!!values.accuracy_checked,brand_checked:!!values.brand_checked,
    sensitive_flag:!!values.sensitive_flag};
@@ -615,6 +621,7 @@ async function handleSubmit(form){
    throw Error('Selesaikan checklist izin, hak cipta, akurasi dan standar ARF.');
   if(!current?.id){payload.scope=scope;payload.school_id=schoolId;payload.created_by=store.user.id;}
   if(publishUrl){
+   if(!planned.includes(values.publish_platform))throw Error('Platform publikasi harus sesuai dengan Platform Konten yang direncanakan.');
    if(!current||!['Scheduled','Published'].includes(current.status)||current.review_status!=='approved')
     throw Error('Publikasi hanya dapat dilakukan setelah disetujui dan menjadi Scheduled.');
    const account=M.accounts.find(a=>a.id===values.publish_account_id);
@@ -625,7 +632,18 @@ async function handleSubmit(form){
    if(host!==domain&&!host.endsWith('.'+domain))throw Error('URL harus berasal dari platform yang dipilih.');
    if(!values.publish_actual_at)throw Error('Tanggal dan jam publikasi wajib diisi.');
   }
-  await createOrUpdate('media_contents',payload,current?.id);
+  const saved=await createOrUpdate('media_contents',payload,current?.id);
+  const contentId=current?.id||saved?.[0]?.id;
+  if(draftComment?.body?.trim()){
+   try{
+    if(!contentId)throw Error('ID konten tidak ditemukan.');
+    await saveComment(contentId,draftComment.body,draftComment.mentionUserId);
+   }catch(error){
+    M.editing=saved?.[0]||current;
+    await refresh();
+    throw Error('Konten berhasil disimpan, tetapi komentar belum terkirim: '+error.message);
+   }
+  }
   if(publishUrl){
    await store.rpc('media_publish_content',{
      p_content:current.id,
@@ -637,6 +655,8 @@ async function handleSubmit(form){
   const current=M.editing,content=M.contents.find(c=>c.id===values.content_id);
   if(!content)throw Error('Konten belum dipilih.');
   const url=(values.public_url||'').trim();if(!validAttachment(url))throw Error('Gunakan URL HTTPS.');
+  if(content.planned_platforms?.length&&!content.planned_platforms.includes(values.platform))
+   throw Error('Platform publikasi tidak termasuk dalam rencana konten ini.');
   const account=M.accounts.find(a=>a.id===values.account_id);
   if(!account||!account.active||account.platform!==values.platform||
       account.school_id!==content.school_id||account.scope!==content.scope)
