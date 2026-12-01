@@ -362,6 +362,27 @@ function users(){
  }).join('')+(!M.members.length?'<tr><td colspan="6">Belum ada pengguna.</td></tr>':'')+
  '</tbody></table></div></section>';
 }
+
+function contentCommentsPanel(content){
+ const rows=content.id?M.comments.filter(comment=>comment.content_id===content.id):[];
+ const commentRows=rows.map(comment=>'<article class="mh-comment"><div class="mh-comment-meta"><strong>'+text(personBy(comment.author_id))+'</strong><small>'+fmt(comment.created_at)+'</small></div>'+
+ (comment.mention_user_id?'<span class="mh-comment-mention">@'+text(personBy(comment.mention_user_id))+'</span>':'')+
+ '<p>'+text(comment.body)+'</p></article>').join('');
+ return '<aside class="mh-comments-panel" aria-label="Komentar konten"><div class="mh-comments-head"><h3>Komentar & Diskusi</h3><small>'+(content.id?rows.length+' komentar':'Konten baru')+'</small></div>'+
+ '<div class="mh-comment-list">'+(rows.length?commentRows:'<p class="mh-note">Belum ada komentar pada konten ini.</p>')+'</div>'+
+ '<div class="mh-comment-composer"><label for="mh-comment-text">Tulis komentar</label><textarea id="mh-comment-text" class="mh-comment-draft" rows="3" maxlength="2000" placeholder="Pesan, pertanyaan, atau catatan untuk PIC..."></textarea>'+
+ '<label for="mh-comment-mention">Tag Pembuat / PIC</label><select id="mh-comment-mention" class="mh-comment-tag"><option value="">Tanpa tag</option></select>'+
+ (content.id?button('Kirim Komentar','comment-send'):'<p class="mh-note">Komentar akan dikirim setelah Anda menyimpan konten baru.</p>')+
+ '</div></aside>';
+}
+async function saveComment(contentId,body,mentionUserId){
+ const value=(body||'').trim();
+ if(!value)return;
+ if(value.length>2000)throw Error('Komentar maksimal 2000 karakter.');
+ await store.rest('media_content_comments','POST','',{content_id:contentId,author_id:store.user.id,
+  body:value,mention_user_id:mentionUserId||null});
+}
+
 function modal(){
  if(!M.modal)return '';
  const c=M.editing||{},scope=userSchool()?'SCHOOL':(c.scope||'SCHOOL'),schoolId=userSchool()||c.school_id||'';
@@ -463,7 +484,11 @@ function modal(){
    input('Password awal (min. 12 karakter)','password','','password','required minlength="12" autocomplete="new-password"')+
    '<p class="mh-note">Akun menggunakan autentikasi WorkFlow Planner, tetapi tidak otomatis memiliki akses Planner atau One School.</p>';
  }
- return '<div class="mh-modal-shade" data-mh-action="close-modal"><div class="mh-dialog" role="dialog" aria-modal="true" aria-label="'+text(title)+'"><div class="mh-dialog-head"><h2>'+text(title)+'</h2><button type="button" data-mh-action="close-modal">✕</button></div><form id="'+form+'" class="mh-form"><div class="mh-modal-body">'+body+'</div><footer><button type="button" class="mh-btn-outline" data-mh-action="close-modal">Batal</button><button type="submit" class="mh-btn" '+(M.busy?'disabled':'')+'>Simpan</button></footer></form></div></div>';
+ const isContent=M.modal==='content';
+ return '<div class="mh-modal-shade" data-mh-action="close-modal"><div class="mh-dialog '+(isContent?'mh-content-dialog':'')+'" role="dialog" aria-modal="true" aria-label="'+text(title)+'"><div class="mh-dialog-head"><h2>'+text(title)+'</h2><button type="button" data-mh-action="close-modal" aria-label="Tutup dialog">✕</button></div>'+
+ (isContent?'<div class="mh-dialog-grid">':'')+
+ '<form id="'+form+'" class="mh-form"><div class="mh-modal-body">'+body+'</div><footer><button type="button" class="mh-btn-outline" data-mh-action="close-modal">Batal</button><button type="submit" class="mh-btn" '+(M.busy?'disabled':'')+'>Simpan</button></footer></form>'+
+ (isContent?contentCommentsPanel(c)+'</div>':'')+'</div></div>';
 }
 function syncModalFields(form){
  if(!form)return;
@@ -486,6 +511,23 @@ function syncModalFields(form){
    pic.disabled=scope==='SCHOOL'&&!school;
    pic.required=true;
   }
+  const tagged=form.closest('.mh-dialog')?.querySelector('.mh-comment-tag');
+  if(tagged){
+   const selected=tagged.value;
+   const ids=[field('assigned_to')?.value,M.editing?.created_by||store.user?.id].filter(Boolean);
+   const unique=[...new Set(ids)];
+   tagged.innerHTML='<option value="">Tanpa tag</option>'+unique.map(id=>
+    '<option value="'+text(id)+'" '+(id===selected?'selected':'')+'>'+
+    text(id===field('assigned_to')?.value?'PIC · '+personBy(id):'Pembuat · '+personBy(id))+'</option>').join('');
+  }
+  const publish=field('publish_platform');
+  if(publish){
+   const planned=[...form.querySelectorAll('[name="planned_platforms"]:checked')].map(input=>input.value);
+   const allowed=planned.length?planned:PLATFORM;
+   const chosen=publish.value;
+   publish.innerHTML=allowed.map(x=>'<option '+(x===chosen?'selected':'')+'>'+x+'</option>').join('');
+   if(!allowed.includes(chosen))publish.value=allowed[0];
+  }
  }
  const memberSchool=form.querySelector('[data-mh-member-school]');
  if(memberSchool){
@@ -503,6 +545,16 @@ function syncModalFields(form){
  }
  const acc=field('publish_account_id')||field('account_id');
  if(acc&&(form.id==='mh-content-form'||form.id==='mh-publication-form')){
+  if(form.id==='mh-publication-form'){
+   const content=M.contents.find(c=>c.id===field('content_id')?.value);
+   const choices=content?.planned_platforms?.length?content.planned_platforms:PLATFORM;
+   const selectPlatform=field('platform');
+   if(selectPlatform){
+    const chosen=selectPlatform.value;
+    selectPlatform.innerHTML=choices.map(x=>'<option>'+x+'</option>').join('');
+    if(!choices.includes(chosen))selectPlatform.value=choices[0];
+   }
+  }
   const p=form.id==='mh-content-form'?field('publish_platform')?.value:field('platform')?.value;
   const selectedContent=M.contents.find(c=>c.id===field('content_id')?.value);
   const actualScope=selectedContent?.scope||(userSchool()?'SCHOOL':scope);
