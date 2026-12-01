@@ -3,7 +3,7 @@ import {store,isConnected} from './store.js';
 import {safe,validAttachment} from './core.js';
 import {createMediaPerformanceXlsx} from './media-export.js';
 import {loadJsPDF} from './pdf-report.js';
-import {mediaWeekStart,mediaWeeklyScore,mediaMonthlyScore,mediaMonthMondays,mediaPeriodFor,mediaRoleLabel,mediaStatuses,mediaUsersForScope,mediaArfContributorScores,mediaContentStatusCounts,mediaPicsForScope} from './media-utils.js';
+import {mediaWeekStart,mediaWeeklyScore,mediaMonthlyScore,mediaMonthMondays,mediaPeriodFor,mediaRoleLabel,mediaStatuses,mediaUsersForScope,mediaArfContributorScores,mediaContentStatusCounts,mediaPicsForScope,mediaBuildPublicationProofs} from './media-utils.js';
 
 const root=document.getElementById('media-root');
 const PLATFORM=['Instagram','TikTok'];
@@ -393,7 +393,20 @@ function modal(){
   title=c.id?'Edit Content':'New Content';form='mh-content-form';
   const existingPosts=M.publications.filter(p=>p.content_id===c.id);
   const lastRevision=M.reviews.find(r=>r.content_id===c.id&&r.decision==='revision');
-  const publishedOptions=M.accounts.filter(a=>a.active).map(a=>({...a,name:accountLabel(a)}));
+  const evidenceFields=PLATFORM.map(platform=>{
+   const recorded=existingPosts.find(post=>post.platform===platform&&
+    ['pending','verified'].includes(post.verification_status)&&post.public_url);
+   const available=M.accounts.filter(a=>a.active&&a.platform===platform&&a.scope===scope&&
+    (scope==='ARF'||a.school_id===schoolId)).map(a=>({...a,name:accountLabel(a)}));
+   return '<div class="mh-evidence-platform" data-publish-evidence="'+platform+'" hidden>'+
+    '<h4>'+platform+'</h4>'+
+    (recorded?
+     input('URL Publikasi '+platform+' (sudah tercatat)','publish_url_'+platform,recorded.public_url,'url','readonly')+
+     '<p class="mh-note">Tautan '+platform+' sudah tercatat ('+text(recorded.verification_status)+'). Tidak dikirim ulang.</p>'
+     :select('Akun '+platform,'publish_account_'+platform,options(available,'','Pilih akun '+platform))+
+      input('URL Publikasi '+platform+' (HTTPS)','publish_url_'+platform,'','url','placeholder="https://..."'))+
+    '</div>';
+  }).join('');
   body=(userSchool()?'<label class="mh-field"><span>Cakupan</span><input value="'+text(schoolName(userSchool()))+'" readonly aria-label="Cakupan sekolah" /><input type="hidden" name="scope" value="SCHOOL" /></label>':select('Cakupan','scope','<option value="SCHOOL" '+(scope==='SCHOOL'?'selected':'')+'>Sekolah/Institusi</option>'+
    (central()?'<option value="ARF" '+(scope==='ARF'?'selected':'')+'>ARF</option>':'')))+
    (central()?'<div data-mh-school>'+select('Sekolah/Institusi','school_id',options(M.schools.filter(s=>s.active||s.id===schoolId),schoolId,'Pilih sekolah'))+'</div>':
@@ -403,7 +416,7 @@ function modal(){
    fieldText('Brief / Objective','brief',c.brief,true)+fieldText('Caption / Script','caption',c.caption)+
    input('Link Asset (HTTPS)','asset_url',c.asset_url,'url','placeholder="https://drive.google.com/..."')+
    select('Format','content_format',formatOptions.map(x=>'<option '+(x===(c.content_format||'Video Reels')?'selected':'')+'>'+x+'</option>').join(''))+
-   '<fieldset class="mh-platform-fieldset"><legend>Platform Konten · sejak Planned hingga Published</legend><div class="mh-platform-select">'+
+   '<fieldset class="mh-platform-fieldset"><legend>Platform Konten</legend><div class="mh-platform-select">'+
    PLATFORM.map(platform=>'<label><input type="checkbox" name="planned_platforms" value="'+platform+'" '+(c.planned_platforms?.includes(platform)?'checked':'')+' /><span>'+platform+'</span></label>').join('')+
    '</div><small>Pilih Instagram, TikTok, atau keduanya sesuai rencana publikasi.</small></fieldset>'+
    select('PIC','assigned_to',options(picCandidates(scope,schoolId),c.assigned_to||(scope==='ARF'?store.user?.id:''),'Pilih PIC','full_name'),'required')+
@@ -411,10 +424,8 @@ function modal(){
    select('Status Produksi','status',statusOptions.map(x=>'<option '+(x===(c.status||'Planned')?'selected':'')+
     (['Approved','Revision'].includes(x)&&x!==(c.status||'Planned')?' disabled':'')+'>'+x+'</option>').join(''))+
    (c.status==='Revision'&&lastRevision?'<div class="mh-alert"><b>Revision:</b> '+text(lastRevision.feedback)+'</div>':'')+
-   '<div data-mh-publish hidden><div class="mh-card mh-publish-box"><h3>Bukti konten sudah terbit</h3><p>Masukkan link Instagram atau TikTok yang benar. Saat berpindah ke Published, tautan wajib diisi.</p>'+
-   select('Platform','publish_platform',PLATFORM.map(x=>'<option>'+x+'</option>').join(''))+
-   select('Akun Platform','publish_account_id',options(publishedOptions,'','Pilih akun platform'))+
-   input('URL publikasi Instagram / TikTok (HTTPS)','publish_url','','url','placeholder="https://..."')+
+   '<div data-mh-publish hidden><div class="mh-card mh-publish-box"><h3>Bukti konten sudah terbit</h3><p>Isi URL publikasi untuk setiap platform yang dipilih. Jika memilih Instagram dan TikTok, keduanya harus disertai bukti saat pertama kali diterbitkan.</p>'+
+   '<div class="mh-evidence-list">'+evidenceFields+'</div>'+
    input('Tanggal & Jam Terbit (WIB)','publish_actual_at',mediaPeriodFor(new Date()).slice(0,16),'datetime-local')+
    '</div></div>'+
    (existingPosts.length?'<section class="mh-card"><h3>Link yang sudah dipublikasi</h3>'+existingPosts.map(p=>'<p><b>'+text(p.platform)+'</b>: '+textLink(p.public_url,'Buka konten')+' <small>('+text(p.verification_status)+')</small></p>').join('')+'</section>':'')+
