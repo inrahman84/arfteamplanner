@@ -577,6 +577,12 @@ function render(){
   M.userFilter='';
  root.innerHTML=shell();
  syncModalFields(document.querySelector('.mh-form'));
+ // Provide column labels when tables stack vertically on small screens.
+ document.querySelectorAll('.mh-table').forEach(table=>{
+  const headings=[...table.querySelectorAll('thead th')].map(h=>h.textContent.trim());
+  table.querySelectorAll('tbody tr').forEach(row=>
+   [...row.querySelectorAll('td')].forEach((cell,i)=>cell.dataset.label=headings[i]||''));
+ });
 }
 function startModal(type,item=null){M.modal=type;M.editing=item;M.error='';render();}
 function formData(form){return Object.fromEntries(new FormData(form).entries());}
@@ -899,6 +905,20 @@ document.addEventListener('click',e=>{
   return;
  }
  const button=e.target.closest('[data-mh-action]');if(button){
+  if(button.dataset.mhAction==='comment-send'){
+   e.preventDefault();
+   const contentId=M.editing?.id;
+   const panel=button.closest('.mh-comments-panel');
+   const body=panel?.querySelector('.mh-comment-draft')?.value||'';
+   const mentionId=panel?.querySelector('.mh-comment-tag')?.value||null;
+   if(!contentId){M.error='Simpan konten terlebih dahulu sebelum berdiskusi.';render();return;}
+   busy(async()=>{
+    if(!body.trim())throw Error('Tulis komentar sebelum mengirim.');
+    await saveComment(contentId,body,mentionId);
+    M.toast='Komentar terkirim.';await refresh();
+   });
+   return;
+  }
   // The modal backdrop closes only on a direct backdrop click, never from
   // clicking inputs, labels, links, or blank space inside the dialog.
   if(button.classList.contains('mh-modal-shade')&&e.target!==button)return;
@@ -919,10 +939,25 @@ document.addEventListener('change',e=>{
  if(n==='filter_platform'){M.platform=e.target.value;render();}
  if(n==='filter_week'){M.week=mediaWeekStart(e.target.value);render();}
  if(n==='month'||n==='filter_month'){M.month=e.target.value;render();}
- if(e.target.closest('.mh-form')&&['scope','status','school_id','publish_platform','platform','content_id','role'].includes(n))syncModalFields(e.target.closest('.mh-form'));
+ if(e.target.closest('.mh-form')&&['scope','status','school_id','assigned_to','planned_platforms','publish_platform','platform','content_id','role'].includes(n))syncModalFields(e.target.closest('.mh-form'));
 });
 document.addEventListener('submit',e=>{
  if(!e.target.id?.startsWith('mh-'))return;e.preventDefault();
- busy(()=>handleSubmit(e.target));
+ const draft=e.target.id==='mh-content-form'?{
+  body:document.querySelector('.mh-comment-draft')?.value||'',
+  mentionUserId:document.querySelector('.mh-comment-tag')?.value||null
+ }:null;
+ busy(()=>handleSubmit(e.target,draft));
 });
 (async()=>{try{await store.initialize();await refresh();}catch(err){M.error=err.message||'Gagal membuka ARF Media Hub';render();}})();
+// Keep the top-right inbox current without interrupting an open content form.
+setInterval(async()=>{
+ if(!store.user||!M.member)return;
+ try{
+  const messages=await store.rest('media_notifications','GET','?select=*&recipient_user_id=eq.'+escapeId(store.user.id)+'&order=created_at.desc&limit=120');
+  if(JSON.stringify(messages)!==JSON.stringify(M.notifications)){
+   M.notifications=messages;
+   if(!M.modal)render();
+  }
+ }catch(error){console.warn('Notification sync unavailable:',error?.message);}
+},45000);
