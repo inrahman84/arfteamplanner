@@ -237,11 +237,14 @@ function scoreTable(list){
  return (contributors?'<p class="mh-note">Capaian per PIC hanya memperhitungkan konten yang ditugaskan kepada pengguna tersebut di Content Workspace. Pembuat konten yang bukan PIC tidak dihitung.</p>':'')+table;
 }
 const contentAction=()=>button('+ Tambah Konten','content-new');
+const platformChips=c=>'<div class="mh-platform-chips">'+(c.planned_platforms?.length
+ ?c.planned_platforms.map(platform=>'<span class="mh-platform-chip">'+text(platform)+'</span>').join('')
+ :'<span class="mh-platform-chip unknown">Belum ditentukan</span>')+'</div>';
 function workspace(){
  const data=eligibleContents();const states=['Planned','In Production','In Review','Revision','Approved','Scheduled','Published'];
  return heading('Content Workspace','Kelola brief, caption, aset dan siklus produksi; satu brief dapat digunakan untuk IG dan TikTok.',contentAction())+
  '<div class="mh-board">'+states.map(state=>'<section class="mh-column"><header>'+text(state)+' <span>'+data.filter(c=>c.status===state).length+'</span></header>'+
- data.filter(c=>c.status===state).map(c=>'<article class="mh-workcard"><small>'+text(contentSchool(c))+'</small><strong>'+text(c.title)+'</strong><p>'+text(c.brief).slice(0,170)+'</p><div class="mh-flex"><span>'+fmt(c.planned_at)+'</span><button data-mh-action="content-edit" data-id="'+text(c.id)+'">Open</button></div></article>').join('')+'</section>').join('')+'</div>';
+ data.filter(c=>c.status===state).map(c=>'<article class="mh-workcard"><small>'+text(contentSchool(c))+'</small><strong>'+text(c.title)+'</strong>'+platformChips(c)+'<p>'+text(c.brief).slice(0,170)+'</p><div class="mh-flex"><span>'+fmt(c.planned_at)+'</span><button data-mh-action="content-edit" data-id="'+text(c.id)+'">Open</button></div></article>').join('')+'</section>').join('')+'</div>';
 }
 
 function archiveView(){
@@ -262,9 +265,9 @@ function archiveView(){
 function contentTable(){
  const content=eligibleContents().filter(c=>!M.platform||c.status!=='Published'||M.publications.some(p=>p.content_id===c.id&&p.platform===M.platform));
  return heading('Content Table','Daftar lengkap konten dan proses produksi.',contentAction())+
- '<section class="mh-card"><div class="mh-table-wrap"><table class="mh-table"><thead><tr><th>Konten</th><th>Sekolah</th><th>Kategori</th><th>PIC</th><th>Status</th><th>Jadwal</th><th>Aksi</th></tr></thead><tbody>'+
- content.map(c=>'<tr><td><b>'+text(c.title)+'</b></td><td>'+text(contentSchool(c))+'</td><td>'+text(M.categories.find(x=>x.id===c.category_id)?.name||'—')+'</td><td>'+text(personBy(c.assigned_to))+'</td><td>'+text(c.status)+'</td><td>'+fmt(c.planned_at)+'</td><td>'+button('Detail','content-edit','data-id="'+text(c.id)+'"')+'</td></tr>').join('')+
- (!content.length?'<tr><td colspan="7">Belum ada konten.</td></tr>':'')+'</tbody></table></div></section>';
+ '<section class="mh-card"><div class="mh-table-wrap"><table class="mh-table"><thead><tr><th>Konten</th><th>Sekolah</th><th>Platform</th><th>Kategori</th><th>PIC</th><th>Status</th><th>Jadwal</th><th>Aksi</th></tr></thead><tbody>'+
+ content.map(c=>'<tr><td><b>'+text(c.title)+'</b></td><td>'+text(contentSchool(c))+'</td><td>'+text(platformLabels(c))+'</td><td>'+text(M.categories.find(x=>x.id===c.category_id)?.name||'—')+'</td><td>'+text(personBy(c.assigned_to))+'</td><td>'+text(c.status)+'</td><td>'+fmt(c.planned_at)+'</td><td>'+button('Detail','content-edit','data-id="'+text(c.id)+'"')+'</td></tr>').join('')+
+ (!content.length?'<tr><td colspan="8">Belum ada konten.</td></tr>':'')+'</tbody></table></div></section>';
 }
 function calendar(){
  const [year,month]=M.month.split('-').map(Number),start=new Date(Date.UTC(year,month-1,1)),weekday=(start.getUTCDay()+6)%7,days=new Date(Date.UTC(year,month,0)).getUTCDate();
@@ -377,6 +380,9 @@ function modal(){
    fieldText('Brief / Objective','brief',c.brief,true)+fieldText('Caption / Script','caption',c.caption)+
    input('Link Asset (HTTPS)','asset_url',c.asset_url,'url','placeholder="https://drive.google.com/..."')+
    select('Format','content_format',formatOptions.map(x=>'<option '+(x===(c.content_format||'Video Reels')?'selected':'')+'>'+x+'</option>').join(''))+
+   '<fieldset class="mh-platform-fieldset"><legend>Platform Konten · sejak Planned hingga Published</legend><div class="mh-platform-select">'+
+   PLATFORM.map(platform=>'<label><input type="checkbox" name="planned_platforms" value="'+platform+'" '+(c.planned_platforms?.includes(platform)?'checked':'')+' /><span>'+platform+'</span></label>').join('')+
+   '</div><small>Pilih Instagram, TikTok, atau keduanya sesuai rencana publikasi.</small></fieldset>'+
    select('PIC','assigned_to',options(picCandidates(scope,schoolId),c.assigned_to||(scope==='ARF'?store.user?.id:''),'Pilih PIC','full_name'),'required')+
    input('Jadwal Publikasi (WIB)','planned_at',c.planned_at?mediaPeriodFor(c.planned_at).slice(0,16):'','datetime-local','required')+
    select('Status Produksi','status',statusOptions.map(x=>'<option '+(x===(c.status||'Planned')?'selected':'')+
