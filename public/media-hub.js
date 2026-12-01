@@ -630,9 +630,20 @@ async function handleSubmit(form,draftComment=null){
    throw Error('Approved dan Revision hanya diputuskan melalui Review & Feedback.');
   const wantsPublish=values.status==='Published';
   if(wantsPublish&&!current?.id)throw Error('Simpan dan ajukan konten untuk review sebelum Published.');
-  const publishUrl=(values.publish_url||'').trim(),needsProof=wantsPublish&&current.status!=='Published';
-  if(needsProof&&!publishUrl)throw Error('URL Instagram atau TikTok wajib diisi sebelum status Published.');
-  if(publishUrl&&(!wantsPublish||!validAttachment(publishUrl)))throw Error('Isi tautan publikasi HTTPS saat status Published.');
+  const needsProof=wantsPublish&&current.status!=='Published';
+  // A single media_publish_content RPC atomically records Instagram and TikTok.
+  // The server inserts one publication row per platform; the PIC KPI counts each
+  // after verification, rather than interpreting the checked boxes as posts.
+  const existingPosts=M.publications.filter(post=>post.content_id===current?.id);
+  const publishPosts=wantsPublish?mediaBuildPublicationProofs(
+   planned,values,M.accounts,existingPosts,scope,schoolId,needsProof):[];
+  if(needsProof&&!publishPosts.length)
+   throw Error('Isi bukti publikasi Instagram/TikTok sebelum status Published.');
+  if(publishPosts.length){
+   if(!current||!['Scheduled','Published'].includes(current.status)||current.review_status!=='approved')
+    throw Error('Publikasi hanya dapat dilakukan setelah disetujui dan menjadi Scheduled.');
+   if(!values.publish_actual_at)throw Error('Tanggal dan jam publikasi wajib diisi.');
+  }
   const payload={title:values.title.trim(),category_id:values.category_id,brief:values.brief.trim(),caption:(values.caption||'').trim(),
    asset_url:values.asset_url||null,assigned_to:values.assigned_to,
    planned_at:toIso(values.planned_at),status:needsProof?current.status:values.status,
@@ -644,18 +655,6 @@ async function handleSubmit(form,draftComment=null){
       !(payload.consent_checked&&payload.copyright_checked&&payload.accuracy_checked&&payload.brand_checked))
    throw Error('Selesaikan checklist izin, hak cipta, akurasi dan standar ARF.');
   if(!current?.id){payload.scope=scope;payload.school_id=schoolId;payload.created_by=store.user.id;}
-  if(publishUrl){
-   if(!planned.includes(values.publish_platform))throw Error('Platform publikasi harus sesuai dengan Platform Konten yang direncanakan.');
-   if(!current||!['Scheduled','Published'].includes(current.status)||current.review_status!=='approved')
-    throw Error('Publikasi hanya dapat dilakukan setelah disetujui dan menjadi Scheduled.');
-   const account=M.accounts.find(a=>a.id===values.publish_account_id);
-   if(!account||!account.active||account.platform!==values.publish_platform||account.scope!==current.scope||
-       account.school_id!==current.school_id)throw Error('Akun Instagram/TikTok tidak sesuai cakupan konten.');
-   const host=new URL(publishUrl).hostname.toLowerCase();
-   const domain=values.publish_platform==='Instagram'?'instagram.com':'tiktok.com';
-   if(host!==domain&&!host.endsWith('.'+domain))throw Error('URL harus berasal dari platform yang dipilih.');
-   if(!values.publish_actual_at)throw Error('Tanggal dan jam publikasi wajib diisi.');
-  }
   const saved=await createOrUpdate('media_contents',payload,current?.id);
   const contentId=current?.id||saved?.[0]?.id;
   if(draftComment?.body?.trim()){
@@ -668,12 +667,17 @@ async function handleSubmit(form,draftComment=null){
     throw Error('Konten berhasil disimpan, tetapi komentar belum terkirim: '+error.message);
    }
   }
-  if(publishUrl){
-   await store.rpc('media_publish_content',{
+  if(publishPosts.length){
+   try{
+    await store.rpc('media_publish_content',{
      p_content:current.id,
-     p_posts:[{platform:values.publish_platform,account_id:values.publish_account_id,url:publishUrl}],
+     p_posts:publishPosts,
      p_actual_at:toIso(values.publish_actual_at)
-   });
+    });
+   }catch(error){
+    await refresh();
+    throw Error('Perubahan konten tersimpan, tetapi bukti publikasi belum tercatat: '+error.message);
+   }
   }
  }else if(form.id==='mh-publication-form'){
   const current=M.editing,content=M.contents.find(c=>c.id===values.content_id);
