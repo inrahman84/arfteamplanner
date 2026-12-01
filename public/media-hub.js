@@ -7,9 +7,33 @@ import {mediaWeekStart,mediaWeeklyScore,mediaMonthlyScore,mediaMonthMondays,medi
 
 const root=document.getElementById('media-root');
 const PLATFORM=['Instagram','TikTok'];
+const MEDIA_ICONS={
+ 'Dashboard':'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+ 'Content Workspace':'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M3 10h18"/>',
+ 'Content Calendar':'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18"/>',
+ 'Content Table':'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/>',
+ 'Published Content':'<path d="m4 12 4 4L20 4"/><path d="M20 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/>',
+ 'Review & Feedback':'<path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5 9 9 0 0 1-4-.9L3 21l1.9-5.5A9 9 0 1 1 21 11.5Z"/><path d="M8 10h8M8 14h5"/>',
+ 'Performance Analytics':'<path d="M4 20V10M10 20V4M16 20v-8M22 20v-5"/>',
+ 'Administration':'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+ 'User & Role Management':'<circle cx="9" cy="7" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 4a3 3 0 0 1 0 6M21 20v-2a6 6 0 0 0-4-5.7"/>',
+ 'Archive':'<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v11h14V9M10 13h4"/>',
+ 'bell':'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>'
+};
+function mediaIcon(name){return '<svg aria-hidden="true" class="mh-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+(MEDIA_ICONS[name]||'')+'</svg>';}
+const platformLabels=c=>Array.isArray(c?.planned_platforms)&&c.planned_platforms.length?c.planned_platforms.join(' · '):'Platform belum dipilih';
+function notificationCenter(){
+ const unread=M.notifications.filter(n=>!n.read_at).length;
+ return '<div class="mh-notifications"><button type="button" class="mh-notification-button" data-mh-action="notification-toggle" aria-label="Notifikasi'+(unread?' ('+unread+' belum dibaca)':'')+'" aria-expanded="'+String(M.notificationOpen)+'">'+mediaIcon('bell')+
+ (unread?'<span class="mh-notification-badge">'+(unread>99?'99+':unread)+'</span>':'')+'</button>'+
+ (M.notificationOpen?'<div class="mh-notification-panel" role="region" aria-label="Pusat notifikasi"><div class="mh-notification-head"><strong>Notifikasi</strong>'+button('Tandai semua dibaca','notifications-read-all')+'</div>'+
+ (M.notifications.length?M.notifications.map(n=>'<button type="button" class="mh-notification-item '+(!n.read_at?'unread':'')+'" data-mh-action="notification-open" data-id="'+text(n.id)+'"><strong>'+text(n.message)+'</strong><span>'+text(M.contents.find(c=>c.id===n.content_id)?.title||'Konten')+'</span><small>'+fmt(n.created_at)+'</small></button>').join(''):'<p class="mh-note">Tidak ada notifikasi baru.</p>')+
+ '</div>':'')+'</div>';
+}
+
 const MENU=['Dashboard','Content Workspace','Content Calendar','Content Table','Published Content','Review & Feedback','Performance Analytics','Administration','User & Role Management','Archive'];
 const statusOptions=['Planned','In Production','In Review','Revision','Approved','Scheduled','Published'];
-const M={view:'Dashboard',member:null,profile:null,schools:[],accounts:[],targets:[],categories:[],contents:[],publications:[],metrics:[],reviews:[],members:[],people:[],school:'',platform:'',week:mediaWeekStart(),month:new Date().toISOString().slice(0,7),scope:'ALL',userFilter:'',modal:null,editing:null,busy:false,error:'',toast:'',mobileMenu:false};
+const M={comments:[],notifications:[],notificationOpen:false,view:'Dashboard',member:null,profile:null,schools:[],accounts:[],targets:[],categories:[],contents:[],publications:[],metrics:[],reviews:[],members:[],people:[],school:'',platform:'',week:mediaWeekStart(),month:new Date().toISOString().slice(0,7),scope:'ALL',userFilter:'',modal:null,editing:null,busy:false,error:'',toast:'',mobileMenu:false};
 const central=()=>['ARF_MANAGER','ARF_MEDIA_COORDINATOR'].includes(M.member?.role);
 const manager=()=>M.member?.role==='ARF_MANAGER';
 const userSchool=()=>M.member?.role==='SCHOOL_MEDIA_COORDINATOR'?M.member.school_id:null;
@@ -51,10 +75,12 @@ async function refresh(){
   store.rest('media_publications','GET','?select=*&order=created_at.desc&limit=2000'),
   store.rest('media_metrics','GET','?select=*&order=updated_at.desc&limit=2000'),
   store.rest('media_reviews','GET','?select=*&order=created_at.desc&limit=500'),
+  store.rest('media_content_comments','GET','?select=*&order=created_at.asc&limit=1800'),
+  store.rest('media_notifications','GET','?select=*&recipient_user_id=eq.'+escapeId(id)+'&order=created_at.desc&limit=120'),
   central()?store.rest('media_members','GET','?select=*&order=created_at.asc&limit=500'):Promise.resolve([]),
   central()?store.rest('profiles','GET','?select=id,username,full_name&order=full_name.asc&limit=500'):Promise.resolve([])
  ]);
- [M.profile,M.schools,M.accounts,M.targets,M.categories,M.contents,M.publications,M.metrics,M.reviews,M.members,M.people]=data;
+ [M.profile,M.schools,M.accounts,M.targets,M.categories,M.contents,M.publications,M.metrics,M.reviews,M.comments,M.notifications,M.members,M.people]=data;
  // Legacy demonstration profiles are not assignable to new Media Hub work.
  M.people=M.people.filter(p=>!['admin','admin coba'].includes((p.full_name||'').trim().toLowerCase()));
  if(!central())M.people=[{id:store.user.id,full_name:M.profile?.full_name||'My Account'}];
@@ -106,8 +132,8 @@ const monthlyScores=()=>central()&&M.scope==='ARF'?arfContributorRows('month')
  :targetSchools().map(s=>({...mediaMonthlyScore(s.id,M.month,targetPublications(),M.targets),school:s}))
   .sort((a,b)=>(a.score??-1)-(b.score??-1));
 function shell(){
- const links=MENU.filter(n=>central()||!['Administration','User & Role Management'].includes(n)).map(label=>'<button type="button" class="mh-nav-link '+(label===M.view?'active':'')+'" data-mh-view="'+text(label)+'">'+text(label)+'</button>').join('');
- return '<div class="mh-shell"><aside class="mh-sidebar '+(M.mobileMenu?'show':'')+'"><div class="mh-brand"><span class="mh-mark">ARF</span><div>ARF <strong>Media Hub</strong><small>ONE FOUNDATION · ONE STANDARD</small></div></div><div class="mh-section-label">MODULES</div><a class="mh-module-link" href="/">▦ &nbsp; Workflow Planner</a><div class="mh-module-selected">◉ &nbsp; ARF Media Hub</div><div class="mh-section-label">MEDIA MANAGEMENT</div>'+links+'<div class="mh-side-foot"><span>'+text(M.profile?.full_name||'')+'</span><small>'+text(mediaRoleLabel(M.member?.role))+'</small><button type="button" class="mh-btn-outline" data-mh-action="logout">Sign out</button></div></aside><div class="mh-main"><header class="mh-top"><button class="mh-mobile-trigger" data-mh-action="menu">☰</button><div><span class="mh-overline">ARF MEDIA MANAGEMENT</span><h1>'+text(M.view)+'</h1></div><a class="mh-top-module" href="/">Workflow Planner</a></header><div class="mh-body">'+(M.error?'<div class="mh-alert">'+text(M.error)+'</div>':'')+(M.toast?'<div class="mh-success">'+text(M.toast)+'</div>':'')+filters()+view()+'</div></div></div>'+modal();
+ const links=MENU.filter(n=>central()||!['Administration','User & Role Management'].includes(n)).map(label=>'<button type="button" class="mh-nav-link '+(label===M.view?'active':'')+'" data-mh-view="'+text(label)+'">'+mediaIcon(label)+'<span>'+text(label)+'</span></button>').join('');
+ return '<div class="mh-shell"><aside class="mh-sidebar '+(M.mobileMenu?'show':'')+'"><div class="mh-brand"><span class="mh-mark">ARF</span><div>ARF <strong>Media Hub</strong><small>ONE FOUNDATION · ONE STANDARD</small></div></div><div class="mh-section-label">MODULES</div><a class="mh-module-link" href="/">▦ &nbsp; Workflow Planner</a><div class="mh-module-selected">◉ &nbsp; ARF Media Hub</div><div class="mh-section-label">MEDIA MANAGEMENT</div>'+links+'<div class="mh-side-foot"><span>'+text(M.profile?.full_name||'')+'</span><small>'+text(mediaRoleLabel(M.member?.role))+'</small><button type="button" class="mh-btn-outline" data-mh-action="logout">Sign out</button></div></aside><div class="mh-main"><header class="mh-top"><button class="mh-mobile-trigger" data-mh-action="menu">☰</button><div><span class="mh-overline">ARF MEDIA MANAGEMENT</span><h1>'+text(M.view)+'</h1></div><div class="mh-top-actions">'+notificationCenter()+'<a class="mh-top-module" href="/">Workflow Planner</a></div></header><div class="mh-body">'+(M.error?'<div class="mh-alert">'+text(M.error)+'</div>':'')+(M.toast?'<div class="mh-success">'+text(M.toast)+'</div>':'')+filters()+view()+'</div></div></div>'+modal();
 }
 function filters(){
  const supported=['Dashboard',...SCOPE_VIEWS,'Review & Feedback'];
@@ -653,6 +679,20 @@ async function exportReport(format){
 function download(blob,name){const href=URL.createObjectURL(blob),link=document.createElement('a');link.href=href;link.download=name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(href),1000);}
 async function handleAction(action,element){
  if(action==='menu'){M.mobileMenu=!M.mobileMenu;render();return;}
+ if(action==='notification-toggle'){M.notificationOpen=!M.notificationOpen;render();return;}
+ if(action==='notification-open'){
+  const message=M.notifications.find(n=>n.id===element.dataset.id);
+  if(!message)return;
+  if(!message.read_at)await store.rest('media_notifications','PATCH','?id=eq.'+escapeId(message.id),{read_at:new Date().toISOString()});
+  M.notificationOpen=false;
+  const item=M.contents.find(c=>c.id===message.content_id);
+  if(item&&!item.archived_at){M.modal='content';M.editing=item;}
+  M.toast='';await refresh();return;
+ }
+ if(action==='notifications-read-all'){
+  await store.rest('media_notifications','PATCH','?recipient_user_id=eq.'+escapeId(store.user.id)+'&read_at=is.null',{read_at:new Date().toISOString()});
+  M.notificationOpen=false;await refresh();return;
+ }
  if(action==='logout'){await store.logout();window.location.href='/';return;}
  if(action==='close-modal'){M.modal=null;M.editing=null;render();return;}
  if(action==='content-new')return startModal('content');
