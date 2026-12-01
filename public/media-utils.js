@@ -59,6 +59,40 @@ export function mediaWeeklyScore(schoolId,weekStart,publications=[],targets=[]){
 }
 
 
+
+/**
+ * Build the atomic publication payload for exactly the selected platforms.
+ * Existing pending/verified evidence is reused rather than submitted twice.
+ * Both URLs are mandatory at the first transition to Published.
+ */
+export function mediaBuildPublicationProofs(platforms,fields={},accounts=[],existingPosts=[],scope='ARF',schoolId=null,requireAll=false){
+ const supported=['Instagram','TikTok'];
+ if(!Array.isArray(platforms)||!platforms.length||new Set(platforms).size!==platforms.length||
+    platforms.some(p=>!supported.includes(p)))throw Error('Pilih Platform Konten Instagram atau TikTok.');
+ const payload=[];
+ for(const platform of platforms){
+  const alreadyRecorded=existingPosts.some(post=>post.platform===platform&&
+    ['pending','verified'].includes(post.verification_status)&&Boolean(post.public_url));
+  if(alreadyRecorded)continue;
+  const url=String(fields['publish_url_'+platform]||'').trim();
+  if(!url){
+   if(requireAll)throw Error('URL publikasi '+platform+' wajib diisi sebelum status Published.');
+   continue;
+  }
+  let address;
+  try{address=new URL(url);}catch{throw Error('URL publikasi '+platform+' tidak valid.');}
+  const host=address.hostname.toLowerCase(),domain=platform==='Instagram'?'instagram.com':'tiktok.com';
+  if(address.protocol!=='https:'||(host!==domain&&!host.endsWith('.'+domain)))
+   throw Error('URL publikasi '+platform+' harus HTTPS pada '+domain+'.');
+  const account=accounts.find(item=>item.id===fields['publish_account_'+platform]&&
+   item.active!==false&&item.platform===platform&&item.scope===scope&&
+   (scope==='ARF'||item.school_id===schoolId));
+  if(!account)throw Error('Pilih akun '+platform+' yang aktif dan sesuai cakupan.');
+  payload.push({platform,account_id:account.id,url});
+ }
+ return payload;
+}
+
 // Months are groups of Monday-start WIB weeks: a week belongs to the month
 // containing its Monday, even when the last Sunday is in the next month.
 // Monthly quota is the SUM of effective weekly quotas. Only verified posts count.

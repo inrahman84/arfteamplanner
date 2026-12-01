@@ -27,7 +27,7 @@ test('content form supports all three requested formats, approved review and man
   assert.ok(ui.includes("'"+status+"'"),status);
  for(const format of ['Video Reels','Photo Feed Tunggal','Photo Feed Carousel'])
   assert.ok(ui.includes(format),format);
- for(const term of ['publish_account_id','publish_url','publish_actual_at','media_publish_content',
+ for(const term of ['publish_account_','publish_url_','publish_actual_at','media_publish_content',
   'mh-revision-form','content-approve','content-revision'])
   assert.ok(ui.includes(term),term);
  assert.ok(sql.includes("status=case when p_decision='approved' then 'Scheduled'"));

@@ -3,7 +3,7 @@ import {store,isConnected} from './store.js';
 import {safe,validAttachment} from './core.js';
 import {createMediaPerformanceXlsx} from './media-export.js';
 import {loadJsPDF} from './pdf-report.js';
-import {mediaWeekStart,mediaWeeklyScore,mediaMonthlyScore,mediaMonthMondays,mediaPeriodFor,mediaRoleLabel,mediaStatuses,mediaUsersForScope,mediaArfContributorScores,mediaContentStatusCounts,mediaPicsForScope} from './media-utils.js';
+import {mediaWeekStart,mediaWeeklyScore,mediaMonthlyScore,mediaMonthMondays,mediaPeriodFor,mediaRoleLabel,mediaStatuses,mediaUsersForScope,mediaArfContributorScores,mediaContentStatusCounts,mediaPicsForScope,mediaBuildPublicationProofs} from './media-utils.js';
 
 const root=document.getElementById('media-root');
 const PLATFORM=['Instagram','TikTok'];
@@ -393,7 +393,20 @@ function modal(){
   title=c.id?'Edit Content':'New Content';form='mh-content-form';
   const existingPosts=M.publications.filter(p=>p.content_id===c.id);
   const lastRevision=M.reviews.find(r=>r.content_id===c.id&&r.decision==='revision');
-  const publishedOptions=M.accounts.filter(a=>a.active).map(a=>({...a,name:accountLabel(a)}));
+  const evidenceFields=PLATFORM.map(platform=>{
+   const recorded=existingPosts.find(post=>post.platform===platform&&
+    ['pending','verified'].includes(post.verification_status)&&post.public_url);
+   const available=M.accounts.filter(a=>a.active&&a.platform===platform&&a.scope===scope&&
+    (scope==='ARF'||a.school_id===schoolId)).map(a=>({...a,name:accountLabel(a)}));
+   return '<div class="mh-evidence-platform" data-publish-evidence="'+platform+'" hidden>'+
+    '<h4>'+platform+'</h4>'+
+    (recorded?
+     input('URL Publikasi '+platform+' (sudah tercatat)','publish_url_'+platform,recorded.public_url,'url','readonly')+
+     '<p class="mh-note">Tautan '+platform+' sudah tercatat ('+text(recorded.verification_status)+'). Tidak dikirim ulang.</p>'
+     :select('Akun '+platform,'publish_account_'+platform,options(available,'','Pilih akun '+platform))+
+      input('URL Publikasi '+platform+' (HTTPS)','publish_url_'+platform,'','url','placeholder="https://..."'))+
+    '</div>';
+  }).join('');
   body=(userSchool()?'<label class="mh-field"><span>Cakupan</span><input value="'+text(schoolName(userSchool()))+'" readonly aria-label="Cakupan sekolah" /><input type="hidden" name="scope" value="SCHOOL" /></label>':select('Cakupan','scope','<option value="SCHOOL" '+(scope==='SCHOOL'?'selected':'')+'>Sekolah/Institusi</option>'+
    (central()?'<option value="ARF" '+(scope==='ARF'?'selected':'')+'>ARF</option>':'')))+
    (central()?'<div data-mh-school>'+select('Sekolah/Institusi','school_id',options(M.schools.filter(s=>s.active||s.id===schoolId),schoolId,'Pilih sekolah'))+'</div>':
@@ -403,7 +416,7 @@ function modal(){
    fieldText('Brief / Objective','brief',c.brief,true)+fieldText('Caption / Script','caption',c.caption)+
    input('Link Asset (HTTPS)','asset_url',c.asset_url,'url','placeholder="https://drive.google.com/..."')+
    select('Format','content_format',formatOptions.map(x=>'<option '+(x===(c.content_format||'Video Reels')?'selected':'')+'>'+x+'</option>').join(''))+
-   '<fieldset class="mh-platform-fieldset"><legend>Platform Konten · sejak Planned hingga Published</legend><div class="mh-platform-select">'+
+   '<fieldset class="mh-platform-fieldset"><legend>Platform Konten</legend><div class="mh-platform-select">'+
    PLATFORM.map(platform=>'<label><input type="checkbox" name="planned_platforms" value="'+platform+'" '+(c.planned_platforms?.includes(platform)?'checked':'')+' /><span>'+platform+'</span></label>').join('')+
    '</div><small>Pilih Instagram, TikTok, atau keduanya sesuai rencana publikasi.</small></fieldset>'+
    select('PIC','assigned_to',options(picCandidates(scope,schoolId),c.assigned_to||(scope==='ARF'?store.user?.id:''),'Pilih PIC','full_name'),'required')+
@@ -411,10 +424,8 @@ function modal(){
    select('Status Produksi','status',statusOptions.map(x=>'<option '+(x===(c.status||'Planned')?'selected':'')+
     (['Approved','Revision'].includes(x)&&x!==(c.status||'Planned')?' disabled':'')+'>'+x+'</option>').join(''))+
    (c.status==='Revision'&&lastRevision?'<div class="mh-alert"><b>Revision:</b> '+text(lastRevision.feedback)+'</div>':'')+
-   '<div data-mh-publish hidden><div class="mh-card mh-publish-box"><h3>Bukti konten sudah terbit</h3><p>Masukkan link Instagram atau TikTok yang benar. Saat berpindah ke Published, tautan wajib diisi.</p>'+
-   select('Platform','publish_platform',PLATFORM.map(x=>'<option>'+x+'</option>').join(''))+
-   select('Akun Platform','publish_account_id',options(publishedOptions,'','Pilih akun platform'))+
-   input('URL publikasi Instagram / TikTok (HTTPS)','publish_url','','url','placeholder="https://..."')+
+   '<div data-mh-publish hidden><div class="mh-card mh-publish-box"><h3>Bukti konten sudah terbit</h3><p>Isi URL publikasi untuk setiap platform yang dipilih. Jika memilih Instagram dan TikTok, keduanya harus disertai bukti saat pertama kali diterbitkan.</p>'+
+   '<div class="mh-evidence-list">'+evidenceFields+'</div>'+
    input('Tanggal & Jam Terbit (WIB)','publish_actual_at',mediaPeriodFor(new Date()).slice(0,16),'datetime-local')+
    '</div></div>'+
    (existingPosts.length?'<section class="mh-card"><h3>Link yang sudah dipublikasi</h3>'+existingPosts.map(p=>'<p><b>'+text(p.platform)+'</b>: '+textLink(p.public_url,'Buka konten')+' <small>('+text(p.verification_status)+')</small></p>').join('')+'</section>':'')+
@@ -522,14 +533,20 @@ function syncModalFields(form){
     '<option value="'+text(id)+'" '+(id===selected?'selected':'')+'>'+
     text(id===field('assigned_to')?.value?'PIC · '+commentPersonName(id,M.editing||{assigned_to:id}):'Pembuat · '+commentPersonName(id,M.editing||{created_by:id}))+'</option>').join('');
   }
-  const publish=field('publish_platform');
-  if(publish){
-   const planned=[...form.querySelectorAll('[name="planned_platforms"]:checked')].map(input=>input.value);
-   const allowed=planned.length?planned:PLATFORM;
-   const chosen=publish.value;
-   publish.innerHTML=allowed.map(x=>'<option '+(x===chosen?'selected':'')+'>'+x+'</option>').join('');
-   if(!allowed.includes(chosen))publish.value=allowed[0];
-  }
+  // Each planned platform owns a separate publication URL and account.
+  // Changing the checkboxes never requires an unselected platform.
+  const planned=[...form.querySelectorAll('[name="planned_platforms"]:checked')].map(input=>input.value);
+  const isPublished=field('status')?.value==='Published';
+  const isFirstPublish=M.editing?.status!=='Published';
+  form.querySelectorAll('[data-publish-evidence]').forEach(panel=>{
+   const platform=panel.dataset.publishEvidence;
+   const active=isPublished&&planned.includes(platform);
+   panel.hidden=!active;
+   const url=panel.querySelector('[name="publish_url_'+platform+'"]');
+   const account=panel.querySelector('[name="publish_account_'+platform+'"]');
+   if(url)url.required=active&&isFirstPublish&&!url.readOnly;
+   if(account)account.required=active&&isFirstPublish;
+  });
  }
  const memberSchool=form.querySelector('[data-mh-member-school]');
  if(memberSchool){
@@ -542,11 +559,10 @@ function syncModalFields(form){
   const visible=field('status')?.value==='Published';
   published.hidden=!visible;
   const isNewPublished=M.editing?.status!=='Published';
-  if(field('publish_url'))field('publish_url').required=visible&&isNewPublished;
   if(field('publish_actual_at'))field('publish_actual_at').required=visible&&isNewPublished;
  }
- const acc=field('publish_account_id')||field('account_id');
- if(acc&&(form.id==='mh-content-form'||form.id==='mh-publication-form')){
+ const acc=field('account_id');
+ if(acc&&form.id==='mh-publication-form'){
   if(form.id==='mh-publication-form'){
    const content=M.contents.find(c=>c.id===field('content_id')?.value);
    const choices=content?.planned_platforms?.length?content.planned_platforms:PLATFORM;
@@ -557,7 +573,7 @@ function syncModalFields(form){
     if(!choices.includes(chosen))selectPlatform.value=choices[0];
    }
   }
-  const p=form.id==='mh-content-form'?field('publish_platform')?.value:field('platform')?.value;
+  const p=field('platform')?.value;
   const selectedContent=M.contents.find(c=>c.id===field('content_id')?.value);
   const actualScope=selectedContent?.scope||(userSchool()?'SCHOOL':scope);
   const actualSchool=selectedContent?.school_id||(actualScope==='SCHOOL'?school:null);
@@ -566,7 +582,7 @@ function syncModalFields(form){
   const previous=acc.value||M.editing?.account_id||'';
   acc.innerHTML=options(eligible.map(a=>({...a,name:accountLabel(a)})),previous,'Pilih akun platform');
   if(!eligible.some(a=>a.id===previous))acc.value='';
-  acc.required=!!published&&!published.hidden||form.id==='mh-publication-form';
+  acc.required=true;
  }
 }
 function render(){
@@ -614,9 +630,20 @@ async function handleSubmit(form,draftComment=null){
    throw Error('Approved dan Revision hanya diputuskan melalui Review & Feedback.');
   const wantsPublish=values.status==='Published';
   if(wantsPublish&&!current?.id)throw Error('Simpan dan ajukan konten untuk review sebelum Published.');
-  const publishUrl=(values.publish_url||'').trim(),needsProof=wantsPublish&&current.status!=='Published';
-  if(needsProof&&!publishUrl)throw Error('URL Instagram atau TikTok wajib diisi sebelum status Published.');
-  if(publishUrl&&(!wantsPublish||!validAttachment(publishUrl)))throw Error('Isi tautan publikasi HTTPS saat status Published.');
+  const needsProof=wantsPublish&&current.status!=='Published';
+  // A single media_publish_content RPC atomically records Instagram and TikTok.
+  // The server inserts one publication row per platform; the PIC KPI counts each
+  // after verification, rather than interpreting the checked boxes as posts.
+  const existingPosts=M.publications.filter(post=>post.content_id===current?.id);
+  const publishPosts=wantsPublish?mediaBuildPublicationProofs(
+   planned,values,M.accounts,existingPosts,scope,schoolId,needsProof):[];
+  if(needsProof&&!publishPosts.length)
+   throw Error('Isi bukti publikasi Instagram/TikTok sebelum status Published.');
+  if(publishPosts.length){
+   if(!current||!['Scheduled','Published'].includes(current.status)||current.review_status!=='approved')
+    throw Error('Publikasi hanya dapat dilakukan setelah disetujui dan menjadi Scheduled.');
+   if(!values.publish_actual_at)throw Error('Tanggal dan jam publikasi wajib diisi.');
+  }
   const payload={title:values.title.trim(),category_id:values.category_id,brief:values.brief.trim(),caption:(values.caption||'').trim(),
    asset_url:values.asset_url||null,assigned_to:values.assigned_to,
    planned_at:toIso(values.planned_at),status:needsProof?current.status:values.status,
@@ -628,18 +655,6 @@ async function handleSubmit(form,draftComment=null){
       !(payload.consent_checked&&payload.copyright_checked&&payload.accuracy_checked&&payload.brand_checked))
    throw Error('Selesaikan checklist izin, hak cipta, akurasi dan standar ARF.');
   if(!current?.id){payload.scope=scope;payload.school_id=schoolId;payload.created_by=store.user.id;}
-  if(publishUrl){
-   if(!planned.includes(values.publish_platform))throw Error('Platform publikasi harus sesuai dengan Platform Konten yang direncanakan.');
-   if(!current||!['Scheduled','Published'].includes(current.status)||current.review_status!=='approved')
-    throw Error('Publikasi hanya dapat dilakukan setelah disetujui dan menjadi Scheduled.');
-   const account=M.accounts.find(a=>a.id===values.publish_account_id);
-   if(!account||!account.active||account.platform!==values.publish_platform||account.scope!==current.scope||
-       account.school_id!==current.school_id)throw Error('Akun Instagram/TikTok tidak sesuai cakupan konten.');
-   const host=new URL(publishUrl).hostname.toLowerCase();
-   const domain=values.publish_platform==='Instagram'?'instagram.com':'tiktok.com';
-   if(host!==domain&&!host.endsWith('.'+domain))throw Error('URL harus berasal dari platform yang dipilih.');
-   if(!values.publish_actual_at)throw Error('Tanggal dan jam publikasi wajib diisi.');
-  }
   const saved=await createOrUpdate('media_contents',payload,current?.id);
   const contentId=current?.id||saved?.[0]?.id;
   if(draftComment?.body?.trim()){
@@ -652,12 +667,17 @@ async function handleSubmit(form,draftComment=null){
     throw Error('Konten berhasil disimpan, tetapi komentar belum terkirim: '+error.message);
    }
   }
-  if(publishUrl){
-   await store.rpc('media_publish_content',{
+  if(publishPosts.length){
+   try{
+    await store.rpc('media_publish_content',{
      p_content:current.id,
-     p_posts:[{platform:values.publish_platform,account_id:values.publish_account_id,url:publishUrl}],
+     p_posts:publishPosts,
      p_actual_at:toIso(values.publish_actual_at)
-   });
+    });
+   }catch(error){
+    await refresh();
+    throw Error('Perubahan konten tersimpan, tetapi bukti publikasi belum tercatat: '+error.message);
+   }
   }
  }else if(form.id==='mh-publication-form'){
   const current=M.editing,content=M.contents.find(c=>c.id===values.content_id);
