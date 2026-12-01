@@ -533,14 +533,20 @@ function syncModalFields(form){
     '<option value="'+text(id)+'" '+(id===selected?'selected':'')+'>'+
     text(id===field('assigned_to')?.value?'PIC · '+commentPersonName(id,M.editing||{assigned_to:id}):'Pembuat · '+commentPersonName(id,M.editing||{created_by:id}))+'</option>').join('');
   }
-  const publish=field('publish_platform');
-  if(publish){
-   const planned=[...form.querySelectorAll('[name="planned_platforms"]:checked')].map(input=>input.value);
-   const allowed=planned.length?planned:PLATFORM;
-   const chosen=publish.value;
-   publish.innerHTML=allowed.map(x=>'<option '+(x===chosen?'selected':'')+'>'+x+'</option>').join('');
-   if(!allowed.includes(chosen))publish.value=allowed[0];
-  }
+  // Each planned platform owns a separate publication URL and account.
+  // Changing the checkboxes never requires an unselected platform.
+  const planned=[...form.querySelectorAll('[name="planned_platforms"]:checked')].map(input=>input.value);
+  const isPublished=field('status')?.value==='Published';
+  const isFirstPublish=M.editing?.status!=='Published';
+  form.querySelectorAll('[data-publish-evidence]').forEach(panel=>{
+   const platform=panel.dataset.publishEvidence;
+   const active=isPublished&&planned.includes(platform);
+   panel.hidden=!active;
+   const url=panel.querySelector('[name="publish_url_'+platform+'"]');
+   const account=panel.querySelector('[name="publish_account_'+platform+'"]');
+   if(url)url.required=active&&isFirstPublish&&!url.readOnly;
+   if(account)account.required=active&&isFirstPublish;
+  });
  }
  const memberSchool=form.querySelector('[data-mh-member-school]');
  if(memberSchool){
@@ -553,11 +559,10 @@ function syncModalFields(form){
   const visible=field('status')?.value==='Published';
   published.hidden=!visible;
   const isNewPublished=M.editing?.status!=='Published';
-  if(field('publish_url'))field('publish_url').required=visible&&isNewPublished;
   if(field('publish_actual_at'))field('publish_actual_at').required=visible&&isNewPublished;
  }
- const acc=field('publish_account_id')||field('account_id');
- if(acc&&(form.id==='mh-content-form'||form.id==='mh-publication-form')){
+ const acc=field('account_id');
+ if(acc&&form.id==='mh-publication-form'){
   if(form.id==='mh-publication-form'){
    const content=M.contents.find(c=>c.id===field('content_id')?.value);
    const choices=content?.planned_platforms?.length?content.planned_platforms:PLATFORM;
@@ -568,7 +573,7 @@ function syncModalFields(form){
     if(!choices.includes(chosen))selectPlatform.value=choices[0];
    }
   }
-  const p=form.id==='mh-content-form'?field('publish_platform')?.value:field('platform')?.value;
+  const p=field('platform')?.value;
   const selectedContent=M.contents.find(c=>c.id===field('content_id')?.value);
   const actualScope=selectedContent?.scope||(userSchool()?'SCHOOL':scope);
   const actualSchool=selectedContent?.school_id||(actualScope==='SCHOOL'?school:null);
@@ -577,7 +582,7 @@ function syncModalFields(form){
   const previous=acc.value||M.editing?.account_id||'';
   acc.innerHTML=options(eligible.map(a=>({...a,name:accountLabel(a)})),previous,'Pilih akun platform');
   if(!eligible.some(a=>a.id===previous))acc.value='';
-  acc.required=!!published&&!published.hidden||form.id==='mh-publication-form';
+  acc.required=true;
  }
 }
 function render(){
