@@ -69,9 +69,13 @@ test('One content with verified IG and TikTok equals 1 IG plus 1 TikTok for the 
  const weekly=mediaWeeklyScore(null,'2026-11-30',posts,[]);
  assert.equal(weekly.ig,1);
  assert.equal(weekly.tt,1);
- const monthly=mediaMonthlyScore(null,'2026-11',posts,[]);
+ const monthly=mediaMonthlyScore(null,'2026-12',posts,[]);
  assert.equal(monthly.ig,1);
  assert.equal(monthly.tt,1);
+ // A Dec 1 post is not attributed to November despite Nov 30 weekly start.
+ const november=mediaMonthlyScore(null,'2026-11',posts,[]);
+ assert.equal(november.ig,0);
+ assert.equal(november.tt,0);
  const rows=mediaArfContributorScores(people,[],[content],posts,[],'2026-11-30','week','pic-a');
  assert.equal(rows.length,1);
  assert.equal(rows[0].ig,1);
