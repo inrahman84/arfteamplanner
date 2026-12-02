@@ -93,9 +93,11 @@ export function mediaBuildPublicationProofs(platforms,fields={},accounts=[],exis
  return payload;
 }
 
-// Months are groups of Monday-start WIB weeks: a week belongs to the month
-// containing its Monday, even when the last Sunday is in the next month.
-// Monthly quota is the SUM of effective weekly quotas. Only verified posts count.
+// Calendar months are grouped by the ACTUAL publication date in WIB, not
+// by the Monday of the weekly period. A Dec 1 publication belongs to
+// December, even when its weekly KPI belongs to Nov 30's week.
+// Quotas retain the existing convention: sum of Monday-start weeks whose
+// Monday falls in the selected month.
 export function mediaMonthMondays(month){
  if(typeof month!=='string'||!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))throw Error('Invalid month');
  const [year,m]=month.split('-').map(Number),days=new Date(Date.UTC(year,m,0)).getUTCDate(),weeks=[];
@@ -109,11 +111,22 @@ export function mediaMonthlyScore(schoolId,month,publications=[],targets=[]){
  const weeks=mediaMonthMondays(month);
  const result={school_id:schoolId,month,weeks:weeks.length,eligible:false,score:null,
   ig:0,tt:0,quotaIG:0,quotaTT:0,neededIG:0,neededTT:0,pending:0};
+ // Quota: established weekly policy, calculated for every Monday in month.
  for(const week of weeks){
-  const weekly=mediaWeeklyScore(schoolId,week,publications,targets);
-  // Historical reporting includes every published verified post in the
-  // selected school/week and respects its effective quota at that Monday.
-  for(const field of ['ig','tt','quotaIG','quotaTT','pending'])result[field]+=weekly[field];
+  const quota=mediaWeeklyScore(schoolId,week,[],targets);
+  result.quotaIG+=quota.quotaIG;
+  result.quotaTT+=quota.quotaTT;
+ }
+ // Numerator: publication's real local calendar month. Do not count Dec 1
+ // in November simply because that week's Monday is November 30.
+ for(const post of publications){
+  if(post.school_id!==schoolId||!post.actual_at||
+    !['Instagram','TikTok'].includes(post.platform)||
+    mediaPeriodFor(post.actual_at).slice(0,7)!==month)continue;
+  if(post.verification_status==='verified'){
+   if(post.platform==='Instagram')result.ig++;
+   else result.tt++;
+  }else if(post.verification_status==='pending')result.pending++;
  }
  result.neededIG=Math.max(0,result.quotaIG-result.ig);
  result.neededTT=Math.max(0,result.quotaTT-result.tt);
