@@ -134,6 +134,12 @@ const rangeSelected=()=>M.view==='Dashboard'&&M.monthlyMode==='range';
 const monthlyRangeError=()=>{
  if(!rangeSelected())return '';
  if(!M.rangeFrom||!M.rangeTo)return 'Pilih tanggal awal dan akhir.';
+ const validDay=value=>{
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+  const date=new Date(value+'T00:00:00Z');
+  return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===value;
+ };
+ if(!validDay(M.rangeFrom)||!validDay(M.rangeTo))return 'Gunakan tanggal kalender yang valid.';
  const days=(Date.parse(M.rangeTo+'T00:00:00Z')-Date.parse(M.rangeFrom+'T00:00:00Z'))/86400000+1;
  if(!Number.isFinite(days)||days<1)return 'Tanggal akhir harus sama atau setelah tanggal awal.';
  if(days>366)return 'Rentang tanggal maksimal 366 hari.';
