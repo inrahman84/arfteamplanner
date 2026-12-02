@@ -300,3 +300,64 @@ html,body,#media-root{width:100%;max-width:100%;overflow-x:clip}
  .mh-workcard{padding:12px}
  .mh-workcard strong{font-size:12px}
 }
+
+/* Dashboard — top row Progress/Action Queue, next row weekly/monthly KPI.
+   KPI reports use compact, labeled rows so neither card needs side scrolling. */
+.mh-dashboard-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start;margin:0 0 16px}
+.mh-dashboard-grid>.mh-card{margin:0;min-width:0;height:100%}
+.mh-dashboard-periods .mh-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.mh-dashboard-periods .mh-stat{padding:14px}
+.mh-dashboard-grid .mh-table-wrap{border:0;overflow-x:clip}
+.mh-dashboard-grid .mh-table,.mh-dashboard-grid .mh-table tbody{display:block;width:100%}
+.mh-dashboard-grid .mh-table thead{display:none}
+.mh-dashboard-grid .mh-table tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 10px;border:1px solid #e3ece5;border-radius:10px;padding:10px;margin:8px 0;background:#fcfdfb}
+.mh-dashboard-grid .mh-table td{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-width:0!important;max-width:100%;gap:3px;padding:7px!important;border:0!important;overflow-wrap:anywhere}
+.mh-dashboard-grid .mh-table td::before{content:attr(data-label);font-size:10px;font-weight:750;color:#718c7a}
+.mh-dashboard-grid .mh-table td:first-child{grid-column:1/-1}
+.mh-dashboard-grid .mh-table td[colspan]{grid-column:1/-1}
+.mh-dashboard-grid .mh-table td[colspan]::before{display:none}
+.mh-institution-link{background:none;border:0;padding:0;color:#0a6041;font:800 12px/1.4 Manrope,sans-serif;text-align:left;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;cursor:pointer;overflow-wrap:anywhere;max-width:100%}
+.mh-institution-link:hover{color:#008348}
+.mh-institution-link:focus-visible{outline:2px solid #009b4c;outline-offset:3px;border-radius:3px}
+.mh-dashboard-top .mh-progress-wrap{gap:16px}
+.mh-dashboard-top .mh-progress-legend{grid-template-columns:repeat(2,minmax(0,1fr));min-width:0;gap:7px}
+.mh-dashboard-top .mh-progress-donut{width:170px;height:170px;flex-basis:170px}
+.mh-dashboard-top .mh-queue{grid-template-columns:1fr;gap:10px}
+.mh-dashboard-top .mh-queue>.mh-stat{padding:13px}
+.mh-dashboard-top .mh-queue .mh-stat strong{font-size:23px}
+@media(max-width:1150px){.mh-dashboard-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:570px){.mh-dashboard-grid .mh-table tbody tr{grid-template-columns:repeat(2,minmax(0,1fr))}.mh-dashboard-periods .mh-stat-grid{gap:8px}.mh-dashboard-periods .mh-stat strong{font-size:20px}}
+
+/* Administration: two full-width lists above unchanged side-by-side
+   Target Mingguan and Guidelines & Assets. */
+.mh-admin-grid>.mh-admin-wide{grid-column:1 / -1}
+
+/* Read-only preview for Review & Feedback; decisions remain role-guarded. */
+.mh-review-dialog .mh-dialog-head small{display:block;color:#738c7a;font-size:11px;margin-top:5px}
+.mh-review-details{overflow-y:auto;overscroll-behavior:contain;padding:20px;min-width:0}
+.mh-review-details>h3{font:800 13px Manrope,sans-serif;color:#073b2d;margin:18px 0 9px}
+.mh-review-details-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.mh-review-details-grid>div{display:flex;flex-direction:column;gap:5px;border:1px solid #e5ece6;border-radius:8px;padding:11px;background:#fafcf9;min-width:0;overflow-wrap:anywhere}
+.mh-review-details-grid small{font-size:10px;font-weight:700;color:#718a76}
+.mh-review-details-grid strong{font-size:12px;color:#073b2d}
+.mh-review-prose{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7;color:#42614d;font-size:12px}
+.mh-review-checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;font-size:11px;color:#3e6752}
+.mh-review-checks span{background:#eff6f0;border-radius:7px;padding:9px}
+.mh-review-history{background:#fff8ea;border-radius:6px;padding:9px;font-size:11px;overflow-wrap:anywhere}
+.mh-review-preview-footer{display:flex;gap:8px;flex-wrap:wrap;margin-top:20px;padding-top:12px;border-top:1px solid #e5ece6}
+.mh-review-preview-footer .mh-btn{white-space:normal}
+@media(max-width:850px){.mh-review-dialog .mh-review-details{overflow:visible}.mh-review-details-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Views, Likes, Comments, Shares chart tiles — one shared WIB timeline
+   with individual y-axis scales; line segments and explicit point markers. */
+.mh-analytics-metric-filter{margin:3px 0 16px;max-width:440px}
+.mh-analytics-metric-filter .mh-field{margin:0}
+.mh-metric-chart-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.mh-metric-tile{background:#fbfcfa;border:1px solid #e2eae4;border-radius:11px;padding:12px;min-width:0;overflow:hidden}
+.mh-metric-tile-head{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:3px 4px 6px}
+.mh-metric-tile-head h3{font:800 13px Manrope,sans-serif;color:#204a36;margin:0}
+.mh-metric-tile-head strong{font:800 20px Manrope,sans-serif;color:#073b2d}
+.mh-metric-svg{width:100%;max-width:100%;height:auto;display:block;overflow:visible}
+.mh-metric-svg text{font:11px "DM Sans",sans-serif;fill:#718a78}
+.mh-metric-empty{min-height:120px;display:grid;place-items:center;text-align:center;color:#7c9080;font-size:12px}
+@media(max-width:810px){.mh-metric-chart-grid{grid-template-columns:minmax(0,1fr)}}
