@@ -300,7 +300,8 @@ function review(){
  pending.map(c=>{
   const last=M.reviews.find(r=>r.content_id===c.id);
   return '<div class="mh-review-line"><div><strong>'+text(c.title)+'</strong><small>'+text(contentSchool(c))+' · V'+c.version+' · Reviewer: '+text(reviewFor(c))+'</small><p>'+text(c.caption||c.brief)+'</p>'+
-  (last?.decision==='revision'?'<p><b>Catatan revisi terakhir:</b> '+text(last.feedback)+'</p>':'')+'</div><div>'+
+  (last?.decision==='revision'?'<p><b>Catatan revisi terakhir:</b> '+text(last.feedback)+'</p>':'')+'</div><div class="mh-actions-cell">'+
+  button('Buka Kartu','review-open','data-id="'+text(c.id)+'"')+
   (canReview(c)?button('Approved → Scheduled','content-approve','data-id="'+text(c.id)+'"')+
      button('Revision','content-revision','data-id="'+text(c.id)+'"'):'Menunggu '+text(reviewFor(c)))+'</div></div>';
  }).join('')+(!pending.length?'<p>Tidak ada konten menunggu review.</p>':'')+'</section>'+
@@ -392,9 +393,40 @@ async function saveComment(contentId,body,mentionUserId){
   body:value,mention_user_id:mentionUserId||null});
 }
 
+function reviewPreviewModal(c){
+ const category=M.categories.find(x=>x.id===c.category_id)?.name||'—';
+ const fields=[
+  ['Cakupan',contentSchool(c)],['Platform Konten',platformLabels(c)],
+  ['Kategori',category],['Format',c.content_format||'—'],
+  ['PIC',personBy(c.assigned_to)],['Jadwal',fmt(c.planned_at)],
+  ['Status',c.status],['Versi',String(c.version||1)]
+ ];
+ const history=M.reviews.filter(r=>r.content_id===c.id).slice(0,5);
+ return '<div class="mh-modal-shade" data-mh-action="close-modal"><div class="mh-dialog mh-content-dialog mh-review-dialog" role="dialog" aria-modal="true" aria-label="Pratinjau Konten">'+
+  '<div class="mh-dialog-head"><div><h2>Review Konten: '+text(c.title)+'</h2><small>Periksa brief, caption dan bukti sebelum memutuskan.</small></div>'+
+  '<button type="button" data-mh-action="close-modal" aria-label="Tutup">✕</button></div>'+
+  '<div class="mh-dialog-grid"><section class="mh-review-details">'+
+  '<div class="mh-review-details-grid">'+fields.map(([label,value])=>
+    '<div><small>'+text(label)+'</small><strong>'+text(value)+'</strong></div>').join('')+'</div>'+
+  '<h3>Brief / Objective</h3><p class="mh-review-prose">'+text(c.brief||'—')+'</p>'+
+  '<h3>Caption / Script</h3><p class="mh-review-prose">'+text(c.caption||'—')+'</p>'+
+  '<h3>Dokumen / Asset</h3><p>'+textLink(c.asset_url,'Buka Lampiran Konten')+'</p>'+
+  '<h3>Checklist Kelayakan</h3><div class="mh-review-checks">'+[
+    ['Izin foto/video',c.consent_checked],['Hak cipta',c.copyright_checked],
+    ['Akurasi informasi',c.accuracy_checked],['Standar identitas ARF',c.brand_checked]
+   ].map(([label,checked])=>'<span>'+text(checked?'✓ ':'○ ')+text(label)+'</span>').join('')+'</div>'+
+  (history.length?'<h3>Riwayat Review</h3>'+
+   history.map(r=>'<p class="mh-review-history"><strong>'+text(r.decision)+'</strong> · '+fmt(r.created_at)+' — '+text(r.feedback||'Tanpa catatan')+'</p>').join(''):'')+
+  '<footer class="mh-review-preview-footer">'+button('Tutup','close-modal')+
+  (canReview(c)&&c.status==='In Review'?
+   button('Setujui → Scheduled','content-approve','data-id="'+text(c.id)+'"')+
+   button('Minta Revisi','content-revision','data-id="'+text(c.id)+'"'):'')+'</footer>'+
+  '</section>'+contentCommentsPanel(c)+'</div></div></div>';
+}
 function modal(){
  if(!M.modal)return '';
  const c=M.editing||{},scope=userSchool()?'SCHOOL':(c.scope||'SCHOOL'),schoolId=userSchool()||c.school_id||'';
+ if(M.modal==='review-preview')return reviewPreviewModal(c);
  let body='',title='',form='';
  if(M.modal==='content'){
   title=c.id?'Edit Content':'New Content';form='mh-content-form';
@@ -822,6 +854,11 @@ async function handleAction(action,element){
  }
  if(action==='logout'){await store.logout();window.location.href='/';return;}
  if(action==='close-modal'){M.modal=null;M.editing=null;render();return;}
+ if(action==='review-open'){
+  const content=M.contents.find(c=>c.id===element.dataset.id);
+  if(!content||content.archived_at||content.status!=='In Review')throw Error('Konten menunggu review tidak ditemukan.');
+  return startModal('review-preview',content);
+ }
  if(action==='content-new')return startModal('content');
  if(action==='content-edit')return startModal('content',M.contents.find(c=>c.id===element.dataset.id)||null);
  if(action==='publication-new')return startModal('publication');
@@ -893,7 +930,7 @@ async function handleAction(action,element){
   if(!content||!canReview(content))throw Error('Konten ini harus direview oleh '+reviewFor(content)+'.');
   if(action==='content-revision')return startModal('revision',content);
   await store.rpc('media_review_content',{p_content:content.id,p_decision:'approved',p_feedback:''});
-  M.toast='Approved. Konten otomatis masuk Scheduled.';await refresh();return;
+  M.modal=null;M.editing=null;M.toast='Approved. Konten otomatis masuk Scheduled.';await refresh();return;
  }
  if(action==='publication-withdraw'){
   if(!manager())throw Error('Hanya ARF Manager boleh menarik publikasi terverifikasi.');
