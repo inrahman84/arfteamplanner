@@ -361,3 +361,47 @@ html,body,#media-root{width:100%;max-width:100%;overflow-x:clip}
 .mh-metric-svg text{font:11px "DM Sans",sans-serif;fill:#718a78}
 .mh-metric-empty{min-height:120px;display:grid;place-items:center;text-align:center;color:#7c9080;font-size:12px}
 @media(max-width:810px){.mh-metric-chart-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* Dashboard monthly period selector: month OR inclusive WIB date range. */
+.mh-monthly-period{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:10px;align-items:end;margin:4px 0 14px;padding:11px 12px;background:#f5f9f5;border:1px solid #e0ece3;border-radius:10px}
+.mh-monthly-period .mh-field{min-width:0;width:100%;max-width:100%;margin:0}
+.mh-monthly-period .mh-field>span{font-size:10px;font-weight:800;color:#517760}
+.mh-monthly-period input,.mh-monthly-period select{max-width:100%;min-width:0;width:100%;font-size:12px;min-height:36px}
+
+/* All institutions render as one semantic table (one row per school).
+   No row-to-card transformation or horizontal scrollbar, even on mobile. */
+.mh-school-table-wrap{width:100%;max-width:100%;overflow-x:clip;overflow-y:visible;border:1px solid #e0e9e2;border-radius:10px}
+.mh-school-table{width:100%;max-width:100%;table-layout:fixed;border-collapse:collapse;font-size:11px}
+.mh-school-table thead{display:table-header-group;background:#edf3ed}
+.mh-school-table tbody{display:table-row-group}
+.mh-school-table tr{display:table-row;background:#fff}
+.mh-school-table tbody tr:nth-child(2n){background:#fafcf9}
+.mh-school-table th,.mh-school-table td{display:table-cell;padding:9px 7px;border-bottom:1px solid #e8eee8;white-space:normal;overflow-wrap:anywhere;text-align:left;vertical-align:middle;line-height:1.45;max-width:100%}
+.mh-school-table th{font-size:10px;font-weight:800;color:#42634e}
+.mh-school-table tr:last-child td{border-bottom:0}
+.mh-school-table th:first-child{width:34%}
+.mh-school-table th:nth-child(2),.mh-school-table th:nth-child(3){width:11%}
+.mh-school-table th:nth-child(4){width:10%}
+.mh-school-table th:nth-child(5){width:12%}
+.mh-school-table th:nth-child(6){width:22%}
+.mh-school-table .mh-num{text-align:center;font-variant-numeric:tabular-nums}
+.mh-school-table td.mh-num{font-weight:650}
+.mh-school-table .mh-school-primary small{display:block;font-size:9px;color:#849988;line-height:1.45;margin-top:3px}
+.mh-school-table .mh-institution-link{font-size:11px;font-weight:800;text-decoration:underline;text-align:left;overflow-wrap:anywhere}
+.mh-school-table .mh-score{display:inline-block;white-space:nowrap;font-size:10px;padding:4px 6px}
+.mh-school-mobile-detail{display:none}
+@media(max-width:680px){
+ .mh-monthly-period{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .mh-school-table .mh-school-secondary{display:none}
+ .mh-school-table th:first-child{width:46%}
+ .mh-school-table th:nth-child(2),.mh-school-table th:nth-child(3),.mh-school-table th:nth-child(5){width:18%}
+ .mh-school-table th,.mh-school-table td{padding:9px 5px;font-size:10px}
+ .mh-school-table .mh-school-primary small{font-size:9px}
+ .mh-school-mobile-detail{display:block;margin-top:5px;font-size:9px;color:#607f68;overflow-wrap:anywhere}
+}
+@media(max-width:370px){
+ .mh-monthly-period{grid-template-columns:minmax(0,1fr)}
+ .mh-school-table th:first-child{width:43%}
+ .mh-school-table th:nth-child(2),.mh-school-table th:nth-child(3),.mh-school-table th:nth-child(5){width:19%}
+ .mh-school-table .mh-institution-link{font-size:10px}
+}
