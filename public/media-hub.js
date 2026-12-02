@@ -265,7 +265,44 @@ function dashboard(){
   '<div class="mh-dashboard-grid mh-dashboard-periods">'+weeklySection+monthlyPerformanceSection()+'</div>';
 }
 
+/**
+ * One genuinely tabular school list per KPI section. Unlike the earlier
+ * responsive card view, each school occupies exactly one <tr> on all screens.
+ * PIC is displayed beneath the school name to conserve horizontal space.
+ */
+function dashboardSchoolTable(list){
+ const contributors=central()&&M.scope==='ARF'&&list.some(r=>!!r.user_id);
+ const sorted=[...list].sort((a,b)=>
+  (a.school?.name||'').localeCompare(b.school?.name||'','id')||
+  (a.coordinator||'').localeCompare(b.coordinator||'','id'));
+ const body=sorted.map(row=>{
+  const pic=row.coordinator||personBy(M.members.find(member=>
+   row.school.id===null?member.role==='ARF_MEDIA_COORDINATOR'&&member.active
+    :member.role==='SCHOOL_MEDIA_COORDINATOR'&&member.school_id===row.school.id&&member.active)?.user_id);
+  const deficit=(row.neededIG?'IG '+row.neededIG+' ':'')+
+    (row.neededTT?'TikTok '+row.neededTT:'')||'Memenuhi';
+  const scoreText=row.eligible?row.score+'%':'N/A';
+  return '<tr>'+
+   '<td class="mh-school-primary"><button type="button" class="mh-institution-link" data-mh-action="dashboard-focus"'+
+    ' data-scope="'+(row.school.id===null?'ARF':'SCHOOL')+'" data-school="'+text(row.school.id||'')+
+    '" data-user="'+text(row.user_id||'')+'">'+text(row.school.name)+'</button>'+
+    '<small>'+text(row.school.regional||'')+'</small>'+
+    (pic&&pic!=='—'?'<small>PIC: '+text(pic)+'</small>':'')+
+    '<span class="mh-school-mobile-detail">Pending: '+row.pending+' · '+text(deficit)+'</span></td>'+
+   '<td class="mh-num">'+row.ig+'/'+row.quotaIG+'</td>'+
+   '<td class="mh-num">'+row.tt+'/'+row.quotaTT+'</td>'+
+   '<td class="mh-num mh-school-secondary">'+row.pending+'</td>'+
+   '<td class="mh-num"><span class="mh-score '+(row.score===100?'complete':'')+'">'+text(scoreText)+'</span></td>'+
+   '<td class="mh-school-secondary">'+text(deficit)+'</td></tr>';
+ }).join('');
+ return (contributors?'<p class="mh-note">Capaian ARF berdasarkan PIC yang ditugaskan, bukan pembuat konten.</p>':'')+
+  '<div class="mh-school-table-wrap"><table class="mh-school-table" aria-label="Daftar capaian target per sekolah">'+
+  '<thead><tr><th>Sekolah / Institusi</th><th>Instagram</th><th>TikTok</th><th class="mh-school-secondary">Pending</th><th>Skor</th><th class="mh-school-secondary">Kekurangan</th></tr></thead>'+
+  '<tbody>'+body+(!sorted.length?'<tr><td colspan="6">Belum ada sekolah atau institusi untuk cakupan ini.</td></tr>':'')+
+  '</tbody></table></div>';
+}
 function scoreTable(list){
+ if(M.view==='Dashboard')return dashboardSchoolTable(list);
  const contributors=central()&&M.scope==='ARF'&&list.some(row=>!!row.user_id);
  const table='<div class="mh-table-wrap"><table class="mh-table"><thead><tr><th>Cakupan / Institusi</th><th>'+(M.view==='Dashboard'?'PIC':'Pengguna (Pembuat/PIC)')+'</th><th>Instagram</th><th>TikTok</th><th>Pending</th><th>Skor</th><th>Kekurangan</th></tr></thead><tbody>'+
   list.map(row=>'<tr><td>'+
