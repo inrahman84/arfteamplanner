@@ -204,12 +204,31 @@ function performanceSummary(list,label){
  '</div>';
 }
 function monthlyPerformanceSection(){
- const rows=monthlyScores();
+ const isRange=rangeSelected();
+ const invalid=monthlyRangeError();
+ const rows=invalid?[]:monthlyScores();
+ const periodLabel=isRange?'Rentang '+M.rangeFrom+' – '+M.rangeTo:'Bulan '+M.month;
+ const monthlyControls=M.view==='Dashboard'?
+  '<div class="mh-monthly-period">'+
+   select('Jenis Periode','monthly_mode',
+    '<option value="month" '+(!isRange?'selected':'')+'>Bulan</option>'+
+    '<option value="range" '+(isRange?'selected':'')+'>Rentang Tanggal</option>')+
+   (isRange?input('Dari Tanggal','monthly_from',M.rangeFrom,'date')+
+    input('Sampai Tanggal','monthly_to',M.rangeTo,'date'):
+    input('Pilih Bulan','monthly_month',M.month,'month'))+
+   '</div>':'';
+ const periodDesc=isRange
+  ?'Publikasi Verified berdasarkan tanggal terbit WIB antara '+M.rangeFrom+' sampai '+M.rangeTo+' (inklusif).'
+  :'Publikasi Verified dihitung berdasarkan tanggal terbit aktual dalam bulan '+M.month+' (WIB).';
+ const explanation=isRange
+  ?'Target pada rentang khusus dihitung proporsional berdasarkan jumlah hari dari target mingguan yang berlaku (dibulatkan ke atas per platform). Publikasi hanya dihitung jika berstatus Verified dan tanggal terbitnya berada dalam rentang terpilih.'
+  :'Publikasi masuk bulan sesuai tanggal terbit aktual WIB; minggu lintas bulan tidak menggeser bulan publikasi. Target bulanan berasal dari '+mediaMonthMondays(M.month).length+' minggu yang hari Seninnya berada dalam bulan terpilih.';
  return '<section class="mh-card">'+heading('Capaian Target Bulanan'+(central()&&M.scope==='ARF'?' ARF':''),
- 'Publikasi Verified dihitung berdasarkan tanggal terbit aktual dalam bulan '+M.month+' (WIB).')+
- performanceSummary(rows,'Bulan '+M.month)+
- '<p class="mh-note">Publikasi masuk bulan sesuai tanggal terbit aktual WIB; minggu lintas bulan tidak menggeser bulan publikasi. Target berasal dari '+mediaMonthMondays(M.month).length+' minggu dengan hari Senin dalam bulan terpilih.</p>'+
- scoreTable(rows)+'</section>';
+  periodDesc)+monthlyControls+
+  (invalid?'<p class="mh-alert" role="alert">'+text(invalid)+'</p>':
+   performanceSummary(rows,periodLabel)+
+   '<p class="mh-note">'+text(explanation)+'</p>'+
+   scoreTable(rows))+'</section>';
 }
 
 function contentProgressDonut(){
@@ -1074,6 +1093,10 @@ document.addEventListener('change',e=>{
  if(n==='metric_content'){M.metricContentFilter=e.target.value;render();}
  if(n==='filter_platform'){M.platform=e.target.value;render();}
  if(n==='filter_week'){M.week=mediaWeekStart(e.target.value);render();}
+ if(n==='monthly_mode'){M.monthlyMode=e.target.value==='range'?'range':'month';render();}
+ if(n==='monthly_month'){M.month=e.target.value;render();}
+ if(n==='monthly_from'){M.rangeFrom=e.target.value;render();}
+ if(n==='monthly_to'){M.rangeTo=e.target.value;render();}
  if(n==='month'||n==='filter_month'){M.month=e.target.value;render();}
  if(e.target.closest('.mh-form')&&['scope','status','school_id','assigned_to','planned_platforms','publish_platform','platform','content_id','role'].includes(n))syncModalFields(e.target.closest('.mh-form'));
 });
