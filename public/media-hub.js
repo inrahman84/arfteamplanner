@@ -189,7 +189,7 @@ function monthlyPerformanceSection(){
  return '<section class="mh-card">'+heading('Capaian Target Bulanan'+(central()&&M.scope==='ARF'?' ARF':''),
  'Publikasi Verified dihitung berdasarkan tanggal terbit aktual dalam bulan '+M.month+' (WIB).')+
  performanceSummary(rows,'Bulan '+M.month)+
- '<p class="mh-note">Publikasi masuk bulan menurut tanggal terbit WIB, termasuk tanggal 1 Desember meskipun minggunya dimulai 30 November. Target bulanan berasal dari '+mediaMonthMondays(M.month).length+' minggu yang hari Seninnya berada dalam bulan terpilih.</p>'+
+ '<p class="mh-note">Publikasi masuk bulan sesuai tanggal terbit aktual WIB; minggu lintas bulan tidak menggeser bulan publikasi. Target berasal dari '+mediaMonthMondays(M.month).length+' minggu dengan hari Senin dalam bulan terpilih.</p>'+
  scoreTable(rows)+'</section>';
 }
 
@@ -558,7 +558,7 @@ function modal(){
  }else if(M.modal==='metrics'){
   title='Edit Metriks Konten';form='mh-metrics-form';
   const metric=latestMetrics(c.id),content=M.contents.find(x=>x.id===c.content_id);
-  body='<p class="mh-note"><b>'+text(content?.title||'—')+'</b> · '+text(c.platform)+'</p>'+
+  body='<p class="mh-note"><b>'+text(content?.title||'—')+'</b> · '+text(c.platform)+'. Setiap Simpan membuat pengamatan baru dan mempertahankan riwayat metrik sebelumnya.</p>'+
    input('Tanggal Pengamatan (WIB)','observed_at',metric?.observed_at?mediaPeriodFor(metric.observed_at).slice(0,16):mediaPeriodFor(new Date()).slice(0,16),'datetime-local','required')+
    ['views','likes','comments','shares'].map(k=>input(k==='views'?'Views':k==='likes'?'Likes':k==='comments'?'Comments':'Shares',k,String(metric?.[k]??0),'number','required min="0" step="1"')).join('');
  }else if(M.modal==='revision'){
@@ -821,9 +821,8 @@ async function handleSubmit(form,draftComment=null){
    if(!/^\d+$/.test(String(values[k]||'')))throw Error(k+' harus bilangan bulat positif atau nol.');
    record[k]=Number(values[k]);if(!Number.isSafeInteger(record[k]))throw Error(k+' terlalu besar.');
   }
-  const current=latestMetrics(post.id);
-  if(current)await createOrUpdate('media_metrics',record,current.id);
-  else await store.rest('media_metrics','POST','',{publication_id:post.id,...record,updated_by:store.user.id});
+  // New observation: retain previous measurements for the timeline.
+  await store.rest('media_metrics','POST','',{publication_id:post.id,...record,updated_by:store.user.id});
  }else if(form.id==='mh-revision-form'){
   if(!M.editing?.id||!canReview(M.editing))throw Error('Tidak berhak memberikan revisi.');
   const feedback=(values.feedback||'').trim();if(feedback.length<3)throw Error('Catatan revisi wajib diisi.');
@@ -1053,6 +1052,7 @@ document.addEventListener('change',e=>{
   M.school='';M.userFilter='';render();
  }
  if(n==='filter_user'){M.userFilter=e.target.value;render();}
+ if(n==='metric_content'){M.metricContentFilter=e.target.value;render();}
  if(n==='filter_platform'){M.platform=e.target.value;render();}
  if(n==='filter_week'){M.week=mediaWeekStart(e.target.value);render();}
  if(n==='month'||n==='filter_month'){M.month=e.target.value;render();}
