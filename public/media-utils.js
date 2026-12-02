@@ -140,6 +140,39 @@ export function mediaMonthlyScore(schoolId,month,publications=[],targets=[]){
 }
 
 
+/**
+ * Chronological cumulative metrics from every observation retained for a
+ * published post. For each WIB date keep only the last measurement per
+ * publication, then sum across selected publications. An individual content
+ * can include both its Instagram and TikTok posts without double counting
+ * earlier snapshots.
+ */
+export function mediaMetricTimeline(publications=[],metrics=[],contentId=''){
+ const selected=publications.filter(p=>!contentId||p.content_id===contentId);
+ const ids=new Set(selected.map(p=>p.id));
+ const entries=metrics.filter(m=>ids.has(m.publication_id)&&m.observed_at)
+  .map(m=>({...m,day:mediaPeriodFor(m.observed_at).slice(0,10)}))
+  .sort((a,b)=>new Date(a.observed_at)-new Date(b.observed_at)||
+   new Date(a.updated_at||0)-new Date(b.updated_at||0));
+ const days=[...new Set(entries.map(m=>m.day))].sort();
+ const last=new Map(),result=[];
+ let pos=0;
+ for(const day of days){
+  while(pos<entries.length&&entries[pos].day<=day){
+   last.set(entries[pos].publication_id,entries[pos]);
+   pos++;
+  }
+  const totals={day,views:0,likes:0,comments:0,shares:0};
+  for(const m of last.values())for(const key of ['views','likes','comments','shares']){
+   const n=Number(m[key]);
+   if(Number.isFinite(n)&&n>=0)totals[key]+=n;
+  }
+  result.push(totals);
+ }
+ return result;
+}
+
+
 // Users eligible for the Content Workspace/Calendar/Table, Published Content
 // and Analytics filter. Membership is the source of each user's ARF versus
 // school affiliation; the content they happened to edit does not change it.
