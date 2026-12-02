@@ -3,7 +3,7 @@ import {store,isConnected} from './store.js';
 import {safe,validAttachment} from './core.js';
 import {createMediaPerformanceXlsx} from './media-export.js';
 import {loadJsPDF} from './pdf-report.js';
-import {mediaWeekStart,mediaWeeklyScore,mediaMonthlyScore,mediaMonthMondays,mediaPeriodFor,mediaRoleLabel,mediaStatuses,mediaUsersForScope,mediaArfContributorScores,mediaContentStatusCounts,mediaPicsForScope,mediaBuildPublicationProofs,mediaMetricTimeline} from './media-utils.js';
+import {mediaWeekStart,mediaWeeklyScore,mediaMonthlyScore,mediaMonthMondays,mediaPeriodFor,mediaRoleLabel,mediaStatuses,mediaUsersForScope,mediaArfContributorScores,mediaContentStatusCounts,mediaPicsForScope,mediaBuildPublicationProofs,mediaMetricTimeline,mediaDateRangeScore} from './media-utils.js';
 
 const root=document.getElementById('media-root');
 const PLATFORM=['Instagram','TikTok'];
@@ -33,7 +33,7 @@ function notificationCenter(){
 
 const MENU=['Dashboard','Content Workspace','Content Calendar','Content Table','Published Content','Review & Feedback','Performance Analytics','Administration','User & Role Management','Archive'];
 const statusOptions=['Planned','In Production','In Review','Revision','Approved','Scheduled','Published'];
-const M={comments:[],notifications:[],notificationOpen:false,view:'Dashboard',member:null,profile:null,schools:[],accounts:[],targets:[],categories:[],contents:[],publications:[],metrics:[],reviews:[],members:[],people:[],school:'',platform:'',week:mediaWeekStart(),month:new Date().toISOString().slice(0,7),scope:'ALL',userFilter:'',metricContentFilter:'',modal:null,editing:null,busy:false,error:'',toast:'',mobileMenu:false};
+const M={comments:[],notifications:[],notificationOpen:false,view:'Dashboard',member:null,profile:null,schools:[],accounts:[],targets:[],categories:[],contents:[],publications:[],metrics:[],reviews:[],members:[],people:[],school:'',platform:'',week:mediaWeekStart(),month:mediaPeriodFor(new Date()).slice(0,7),monthlyMode:'month',rangeFrom:mediaPeriodFor(new Date()).slice(0,7)+'-01',rangeTo:mediaPeriodFor(new Date()).slice(0,10),scope:'ALL',userFilter:'',metricContentFilter:'',modal:null,editing:null,busy:false,error:'',toast:'',mobileMenu:false};
 const central=()=>['ARF_MANAGER','ARF_MEDIA_COORDINATOR'].includes(M.member?.role);
 const manager=()=>M.member?.role==='ARF_MANAGER';
 const userSchool=()=>M.member?.role==='SCHOOL_MEDIA_COORDINATOR'?M.member.school_id:null;
@@ -125,14 +125,33 @@ const targetSchools=()=>{
   return [{id:null,name:'ARF',regional:'Yayasan'},...schools];
  return schools;
 };
-const arfContributorRows=mode=>mediaArfContributorScores(M.people,M.members,M.contents,M.publications,M.targets,
- mode==='week'?M.week:M.month,mode,M.userFilter);
+const arfContributorRows=(mode,period=mode==='week'?M.week:M.month)=>
+ mediaArfContributorScores(M.people,M.members,M.contents,M.publications,M.targets,period,mode,M.userFilter);
 const scores=()=>central()&&M.scope==='ARF'?arfContributorRows('week')
  :targetSchools().map(s=>({...mediaWeeklyScore(s.id,M.week,targetPublications(),M.targets),school:s}))
   .sort((a,b)=>(a.score??-1)-(b.score??-1));
-const monthlyScores=()=>central()&&M.scope==='ARF'?arfContributorRows('month')
- :targetSchools().map(s=>({...mediaMonthlyScore(s.id,M.month,targetPublications(),M.targets),school:s}))
-  .sort((a,b)=>(a.score??-1)-(b.score??-1));
+const rangeSelected=()=>M.view==='Dashboard'&&M.monthlyMode==='range';
+const monthlyRangeError=()=>{
+ if(!rangeSelected())return '';
+ if(!M.rangeFrom||!M.rangeTo)return 'Pilih tanggal awal dan akhir.';
+ const days=(Date.parse(M.rangeTo+'T00:00:00Z')-Date.parse(M.rangeFrom+'T00:00:00Z'))/86400000+1;
+ if(!Number.isFinite(days)||days<1)return 'Tanggal akhir harus sama atau setelah tanggal awal.';
+ if(days>366)return 'Rentang tanggal maksimal 366 hari.';
+ return '';
+};
+const monthlyScores=()=>{
+ const isRange=rangeSelected();
+ if(isRange&&monthlyRangeError())return [];
+ const period=isRange?{from:M.rangeFrom,to:M.rangeTo}:M.month;
+ const rows=central()&&M.scope==='ARF'
+  ?arfContributorRows(isRange?'range':'month',period)
+  :targetSchools().map(s=>({
+    ...(isRange?mediaDateRangeScore(s.id,period.from,period.to,targetPublications(),M.targets)
+      :mediaMonthlyScore(s.id,M.month,targetPublications(),M.targets)),school:s
+   }));
+ return rows.sort((a,b)=>((a.school?.name||'').localeCompare(b.school?.name||'','id'))||
+   (a.coordinator||'').localeCompare(b.coordinator||'','id'));
+};
 function shell(){
  const links=MENU.filter(n=>central()||!['Administration','User & Role Management'].includes(n)).map(label=>'<button type="button" class="mh-nav-link '+(label===M.view?'active':'')+'" data-mh-view="'+text(label)+'">'+mediaIcon(label)+'<span>'+text(label)+'</span></button>').join('');
  return '<div class="mh-shell"><aside class="mh-sidebar '+(M.mobileMenu?'show':'')+'"><div class="mh-brand"><span class="mh-mark">ARF</span><div>ARF <strong>Media Hub</strong><small>ONE FOUNDATION · ONE STANDARD</small></div></div><div class="mh-section-label">MODULES</div><a class="mh-module-link" href="/">▦ &nbsp; Workflow Planner</a><div class="mh-module-selected">◉ &nbsp; ARF Media Hub</div><div class="mh-section-label">MEDIA MANAGEMENT</div>'+links+'<div class="mh-side-foot"><span>'+text(M.profile?.full_name||'')+'</span><small>'+text(mediaRoleLabel(M.member?.role))+'</small><button type="button" class="mh-btn-outline" data-mh-action="logout">Sign out</button></div></aside><div class="mh-main"><header class="mh-top"><button class="mh-mobile-trigger" data-mh-action="menu">☰</button><div><span class="mh-overline">ARF MEDIA MANAGEMENT</span><h1>'+text(M.view)+'</h1></div><div class="mh-top-actions">'+notificationCenter()+'<a class="mh-top-module" href="/">Workflow Planner</a></div></header><div class="mh-body">'+(M.error?'<div class="mh-alert">'+text(M.error)+'</div>':'')+(M.toast?'<div class="mh-success">'+text(M.toast)+'</div>':'')+filters()+view()+'</div></div></div>'+modal();
@@ -157,7 +176,7 @@ function filters(){
   PLATFORM.map(p=>'<option '+(p===M.platform?'selected':'')+'>'+p+'</option>').join(''));
  const week=['Dashboard','Performance Analytics'].includes(M.view)
   ?input('Minggu (Senin)','filter_week',M.week,'date'):'';
- const month=['Dashboard','Performance Analytics'].includes(M.view)
+ const month=M.view==='Performance Analytics'
   ?input('Bulan Capaian','filter_month',M.month,'month'):'';
  return '<div class="mh-filterbar">'+scopes+school+user+platform+week+month+'</div>';
 }
