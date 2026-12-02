@@ -368,11 +368,11 @@ function administration(){
  const operations=(edit,remove,id,active)=>button('Edit',edit,'data-id="'+text(id)+'"')+
   button(active?'Hapus':'Aktifkan',remove,'data-id="'+text(id)+'"');
  return heading('Administration','Master data, akun platform dan target mingguan berlaku untuk semua sekolah.')+
- '<div class="mh-admin-grid"><section class="mh-card">'+heading('Master Sekolah','Sekolah yang dihapus dinonaktifkan agar riwayatnya tetap aman.',button('+ Sekolah','school-new'))+
+ '<div class="mh-admin-grid"><section class="mh-card mh-admin-wide">'+heading('Master Sekolah','Sekolah yang dihapus dinonaktifkan agar riwayatnya tetap aman.',button('+ Sekolah','school-new'))+
  '<div class="mh-table-wrap"><table class="mh-table"><thead><tr><th>Kode</th><th>Nama</th><th>Regional</th><th>Jenjang</th><th>Status</th><th>Aksi</th></tr></thead><tbody>'+
  M.schools.map(x=>'<tr><td>'+text(x.code)+'</td><td><b>'+text(x.name)+'</b></td><td>'+text(x.regional)+'</td><td>'+text(x.level)+'</td><td>'+text(x.active?'Aktif':'Arsip')+'</td><td>'+operations('school-edit','school-toggle',x.id,x.active)+'</td></tr>').join('')+
  (!M.schools.length?'<tr><td colspan="6">Belum ada sekolah.</td></tr>':'')+'</tbody></table></div></section>'+
- '<section class="mh-card">'+heading('Instagram & TikTok Accounts','Akun diidentifikasi dengan platform dan cakupan, tanpa isian Handle.',button('+ Akun','account-new'))+
+ '<section class="mh-card mh-admin-wide">'+heading('Instagram & TikTok Accounts','Akun diidentifikasi dengan platform dan cakupan, tanpa isian Handle.',button('+ Akun','account-new'))+
  '<div class="mh-table-wrap"><table class="mh-table"><thead><tr><th>Cakupan</th><th>Sekolah</th><th>Platform</th><th>Link Profil</th><th>Status</th><th>Aksi</th></tr></thead><tbody>'+
  M.accounts.map(x=>'<tr><td>'+text(x.scope)+'</td><td>'+text(x.scope==='ARF'?'—':schoolName(x.school_id))+'</td><td><b>'+text(x.platform)+'</b></td><td>'+textLink(x.profile_url,'Buka profil')+'</td><td>'+text(x.active?'Aktif':'Arsip')+'</td><td>'+operations('account-edit','account-toggle',x.id,x.active)+'</td></tr>').join('')+
  (!M.accounts.length?'<tr><td colspan="6">Belum ada akun platform.</td></tr>':'')+'</tbody></table></div></section>'+
