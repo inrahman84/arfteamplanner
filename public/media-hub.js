@@ -3,7 +3,7 @@ import {store,isConnected} from './store.js';
 import {safe,validAttachment} from './core.js';
 import {createMediaPerformanceXlsx} from './media-export.js';
 import {loadJsPDF} from './pdf-report.js';
-import {mediaWeekStart,mediaWeeklyScore,mediaMonthlyScore,mediaMonthMondays,mediaPeriodFor,mediaRoleLabel,mediaStatuses,mediaUsersForScope,mediaArfContributorScores,mediaContentStatusCounts,mediaPicsForScope,mediaBuildPublicationProofs} from './media-utils.js';
+import {mediaWeekStart,mediaWeeklyScore,mediaMonthlyScore,mediaMonthMondays,mediaPeriodFor,mediaRoleLabel,mediaStatuses,mediaUsersForScope,mediaArfContributorScores,mediaContentStatusCounts,mediaPicsForScope,mediaBuildPublicationProofs,mediaMetricTimeline} from './media-utils.js';
 
 const root=document.getElementById('media-root');
 const PLATFORM=['Instagram','TikTok'];
@@ -33,7 +33,7 @@ function notificationCenter(){
 
 const MENU=['Dashboard','Content Workspace','Content Calendar','Content Table','Published Content','Review & Feedback','Performance Analytics','Administration','User & Role Management','Archive'];
 const statusOptions=['Planned','In Production','In Review','Revision','Approved','Scheduled','Published'];
-const M={comments:[],notifications:[],notificationOpen:false,view:'Dashboard',member:null,profile:null,schools:[],accounts:[],targets:[],categories:[],contents:[],publications:[],metrics:[],reviews:[],members:[],people:[],school:'',platform:'',week:mediaWeekStart(),month:new Date().toISOString().slice(0,7),scope:'ALL',userFilter:'',modal:null,editing:null,busy:false,error:'',toast:'',mobileMenu:false};
+const M={comments:[],notifications:[],notificationOpen:false,view:'Dashboard',member:null,profile:null,schools:[],accounts:[],targets:[],categories:[],contents:[],publications:[],metrics:[],reviews:[],members:[],people:[],school:'',platform:'',week:mediaWeekStart(),month:new Date().toISOString().slice(0,7),scope:'ALL',userFilter:'',metricContentFilter:'',modal:null,editing:null,busy:false,error:'',toast:'',mobileMenu:false};
 const central=()=>['ARF_MANAGER','ARF_MEDIA_COORDINATOR'].includes(M.member?.role);
 const manager=()=>M.member?.role==='ARF_MANAGER';
 const userSchool=()=>M.member?.role==='SCHOOL_MEDIA_COORDINATOR'?M.member.school_id:null;
@@ -46,7 +46,9 @@ const schoolBy=id=>M.schools.find(s=>s.id===id);
 const personBy=id=>M.people.find(p=>p.id===id)?.full_name||M.members.find(m=>m.user_id===id)?.user_id?.slice(0,8)||'—';
 const schoolName=id=>schoolBy(id)?.name||'ARF';
 const accountLabel=a=>(a?.scope==='ARF'?'ARF':schoolName(a?.school_id))+' · '+(a?.platform||'');
-const latestMetrics=id=>M.metrics.find(m=>m.publication_id===id)||null;
+const latestMetrics=id=>M.metrics.filter(m=>m.publication_id===id)
+  .sort((a,b)=>new Date(b.observed_at)-new Date(a.observed_at)||
+    new Date(b.updated_at)-new Date(a.updated_at))[0]||null;
 const reviewFor=c=>c?.author_role==='ARF_MEDIA_COORDINATOR'?'ARF Manager':c?.author_role==='SCHOOL_MEDIA_COORDINATOR'?'Koordinator ARF':'ARF Manager';
 const canReview=c=>central()&&!(c?.created_by===store.user?.id&&c?.author_role!=='ARF_MANAGER')&&(c?.author_role!=='ARF_MEDIA_COORDINATOR'||manager());
 const formatOptions=['Video Reels','Photo Feed Tunggal','Photo Feed Carousel'];
@@ -185,10 +187,9 @@ function performanceSummary(list,label){
 function monthlyPerformanceSection(){
  const rows=monthlyScores();
  return '<section class="mh-card">'+heading('Capaian Target Bulanan'+(central()&&M.scope==='ARF'?' ARF':''),
- 'Akumulasi target dan publikasi Verified per minggu yang dimulai pada bulan '+M.month+'.')+
+ 'Publikasi Verified dihitung berdasarkan tanggal terbit aktual dalam bulan '+M.month+' (WIB).')+
  performanceSummary(rows,'Bulan '+M.month)+
- '<p class="mh-note">Periode dihitung dari '+mediaMonthMondays(M.month).length+
- ' minggu yang hari Seninnya berada dalam bulan terpilih (WIB). Minggu lintas bulan dihitung pada bulan tanggal Seninnya.</p>'+
+ '<p class="mh-note">Publikasi masuk bulan menurut tanggal terbit WIB, termasuk tanggal 1 Desember meskipun minggunya dimulai 30 November. Target bulanan berasal dari '+mediaMonthMondays(M.month).length+' minggu yang hari Seninnya berada dalam bulan terpilih.</p>'+
  scoreTable(rows)+'</section>';
 }
 
@@ -212,23 +213,29 @@ function contentProgressDonut(){
 }
 function dashboard(){
  const weekly=scores(),pending=weekly.reduce((n,r)=>n+r.pending,0);
+ const actionQueue='<section class="mh-card">'+heading('Action Queue','Publikasi menunggu verifikasi dan konten menunggu review.')+
+  '<div class="mh-queue">'+
+  kpi('Pending Verification',filteredPublications().filter(p=>p.verification_status==='pending').length,'Perlu verifikasi Koordinator ARF')+
+  kpi('Menunggu review',eligibleContents().filter(c=>c.status==='In Review').length,'Berdasarkan role pembuat konten')+
+  kpi('Unit belum memenuhi target minggu ini',weekly.filter(x=>x.score!==100).length,'Pending '+pending)+'</div></section>';
+ const weeklySection='<section class="mh-card">'+heading('Capaian Target Mingguan'+(central()&&M.scope==='ARF'?' ARF':''),
+  'Minggu mulai '+M.week+' · hanya Verified yang dihitung.')+
+  performanceSummary(weekly,'Minggu '+M.week)+scoreTable(weekly)+'</section>';
  return heading('Pemantauan Publikasi Mingguan & Bulanan',
- 'Capaian ARF dan sekolah dihitung dari publikasi Instagram/TikTok yang telah diverifikasi.',button('Tambah Konten','content-new'))+
- '<section class="mh-card">'+heading('Capaian Target Mingguan'+(central()&&M.scope==='ARF'?' ARF':''),
- 'Minggu mulai '+M.week+' · hanya Verified yang dihitung.')+
- performanceSummary(weekly,'Minggu '+M.week)+scoreTable(weekly)+'</section>'+
- monthlyPerformanceSection()+
- contentProgressDonut()+
- '<section class="mh-card">'+heading('Action Queue','Publikasi menunggu verifikasi dan konten menunggu review.')+
- '<div class="mh-queue">'+
- kpi('Pending Verification',filteredPublications().filter(p=>p.verification_status==='pending').length,'Perlu verifikasi Koordinator ARF')+
- kpi('Menunggu review',eligibleContents().filter(c=>c.status==='In Review').length,'Berdasarkan role pembuat konten')+
- kpi('Unit belum memenuhi target minggu ini',weekly.filter(x=>x.score!==100).length,'Pending '+pending)+'</div></section>';
+  'Capaian ARF dan sekolah dihitung dari publikasi Instagram/TikTok yang telah diverifikasi.',button('Tambah Konten','content-new'))+
+  '<div class="mh-dashboard-grid mh-dashboard-top">'+contentProgressDonut()+actionQueue+'</div>'+
+  '<div class="mh-dashboard-grid mh-dashboard-periods">'+weeklySection+monthlyPerformanceSection()+'</div>';
 }
+
 function scoreTable(list){
  const contributors=central()&&M.scope==='ARF'&&list.some(row=>!!row.user_id);
  const table='<div class="mh-table-wrap"><table class="mh-table"><thead><tr><th>Cakupan / Institusi</th><th>'+(M.view==='Dashboard'?'PIC':'Pengguna (Pembuat/PIC)')+'</th><th>Instagram</th><th>TikTok</th><th>Pending</th><th>Skor</th><th>Kekurangan</th></tr></thead><tbody>'+
-  list.map(row=>'<tr><td><b>'+text(row.school.name)+'</b><small>'+text(row.school.regional||'')+'</small></td>'+
+  list.map(row=>'<tr><td>'+
+    (M.view==='Dashboard'?
+     '<button type="button" class="mh-institution-link" data-mh-action="dashboard-focus" data-scope="'+(row.school.id===null?'ARF':'SCHOOL')+
+      '" data-school="'+text(row.school.id||'')+'" data-user="'+text(row.user_id||'')+'">'+text(row.school.name)+'</button>'
+     :'<b>'+text(row.school.name)+'</b>')+
+    '<small>'+text(row.school.regional||'')+'</small></td>'+
   '<td>'+text(row.coordinator||personBy(M.members.find(member=>row.school.id===null?member.role==='ARF_MEDIA_COORDINATOR'&&member.active:member.role==='SCHOOL_MEDIA_COORDINATOR'&&member.school_id===row.school.id&&member.active)?.user_id))+'</td>'+
   '<td>'+row.ig+'/'+row.quotaIG+'</td><td>'+row.tt+'/'+row.quotaTT+'</td><td>'+row.pending+'</td>'+
   '<td><span class="mh-score '+(row.score===100?'complete':'')+'">'+(row.eligible?row.score+'%':'N/A')+'</span></td>'+
@@ -785,6 +792,20 @@ async function exportReport(format){
 function download(blob,name){const href=URL.createObjectURL(blob),link=document.createElement('a');link.href=href;link.download=name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(href),1000);}
 async function handleAction(action,element){
  if(action==='menu'){M.mobileMenu=!M.mobileMenu;render();return;}
+ if(action==='dashboard-focus'){
+  if(M.view!=='Dashboard')return;
+  const nextScope=element.dataset.scope;
+  const nextSchool=element.dataset.school||'';
+  if(!['SCHOOL','ARF'].includes(nextScope))throw Error('Cakupan tidak valid.');
+  if(!central()&&(nextScope!=='SCHOOL'||nextSchool!==userSchool()))throw Error('Tidak berhak melihat institusi lain.');
+  if(nextScope==='SCHOOL'&&!M.schools.some(s=>s.id===nextSchool))throw Error('Sekolah tidak ditemukan.');
+  M.scope=nextScope;M.school=nextScope==='SCHOOL'?nextSchool:'';
+  M.userFilter=nextScope==='ARF'?element.dataset.user||'':'';
+  M.toast='Menampilkan data '+(nextScope==='ARF'?'ARF':schoolName(nextSchool))+'.';
+  render();
+  document.querySelector('.mh-filterbar')?.scrollIntoView({block:'start',behavior:'smooth'});
+  return;
+ }
  if(action==='notification-toggle'){M.notificationOpen=!M.notificationOpen;render();return;}
  if(action==='notification-open'){
   const message=M.notifications.find(n=>n.id===element.dataset.id);
