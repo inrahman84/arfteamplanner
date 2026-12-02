@@ -22,8 +22,11 @@ test('Monthly targets are the accumulated effective Monday-week quotas, Verified
  const result=mediaMonthlyScore('A','2026-11',posts,targets);
  assert.equal(result.weeks,5);
  assert.equal(result.quotaIG,10);assert.equal(result.quotaTT,15);
- assert.equal(result.ig,3);assert.equal(result.tt,1);
- assert.equal(result.pending,1);assert.equal(result.score,18);
+ assert.equal(result.ig,2);assert.equal(result.tt,1);
+ assert.equal(result.pending,1);assert.equal(result.score,13);
+ // Dec 1 belongs to December monthly KPI even though its Monday was Nov 30.
+ const december=mediaMonthlyScore('A','2026-12',posts,targets);
+ assert.equal(december.ig,1);assert.equal(december.tt,0);
  assert.equal(mediaMonthlyScore('B','2026-11',posts,targets).ig,0);
  assert.equal(mediaWeekStartCheck('2026-12-01'), '2026-11-30');
 });
