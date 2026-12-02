@@ -173,6 +173,60 @@ export function mediaMetricTimeline(publications=[],metrics=[],contentId=''){
 }
 
 
+/**
+ * Calculate Verified post output for an inclusive local WIB calendar-date range.
+ * Targets are pro-rated by each overlapping day's 1/7 share of that week's
+ * effective quota, rounded UP to a whole published post per platform.
+ * A seven-day window crossing two Monday-start weeks therefore still has
+ * the expected weekly target when both weeks share the same quota.
+ */
+export function mediaDateRangeScore(schoolId,startDate,endDate,publications=[],targets=[]){
+ const validDay=iso=>{
+  if(typeof iso!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(iso))return false;
+  const date=new Date(iso+'T00:00:00Z');
+  return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===iso;
+ };
+ if(!validDay(startDate)||!validDay(endDate)||startDate>endDate)
+  throw Error('Pilih rentang tanggal yang valid (dari tanggal tidak boleh melewati sampai tanggal).');
+ const start=new Date(startDate+'T00:00:00Z'),end=new Date(endDate+'T00:00:00Z');
+ const days=Math.round((end.getTime()-start.getTime())/86400000)+1;
+ if(days>366)throw Error('Rentang tanggal maksimal 366 hari.');
+ let rawIG=0,rawTT=0;
+ const weekQuotas=new Map();
+ for(let i=0;i<days;i++){
+  const day=new Date(start.getTime()+i*86400000).toISOString().slice(0,10);
+  const week=mediaWeekStart(day);
+  if(!weekQuotas.has(week))weekQuotas.set(week,mediaWeeklyScore(schoolId,week,[],targets));
+  const quota=weekQuotas.get(week);
+  rawIG+=quota.quotaIG/7;
+  rawTT+=quota.quotaTT/7;
+ }
+ const result={school_id:schoolId,from:startDate,to:endDate,days,weeks:weekQuotas.size,
+  eligible:false,score:null,ig:0,tt:0,
+  quotaIG:Math.ceil(rawIG-1e-9),quotaTT:Math.ceil(rawTT-1e-9),
+  neededIG:0,neededTT:0,pending:0};
+ for(const post of publications){
+  if(post.school_id!==schoolId||!post.actual_at||
+    !['Instagram','TikTok'].includes(post.platform))continue;
+  const localDay=mediaPeriodFor(post.actual_at).slice(0,10);
+  if(localDay<startDate||localDay>endDate)continue;
+  if(post.verification_status==='verified'){
+   if(post.platform==='Instagram')result.ig++;
+   else result.tt++;
+  }else if(post.verification_status==='pending')result.pending++;
+ }
+ result.neededIG=Math.max(0,result.quotaIG-result.ig);
+ result.neededTT=Math.max(0,result.quotaTT-result.tt);
+ const platformScores=[
+  ...(result.quotaIG>0?[Math.min(result.ig/result.quotaIG,1)]:[]),
+  ...(result.quotaTT>0?[Math.min(result.tt/result.quotaTT,1)]:[])
+ ];
+ result.eligible=platformScores.length>0;
+ result.score=result.eligible
+  ?Math.round(platformScores.reduce((total,score)=>total+score,0)/platformScores.length*100):null;
+ return result;
+}
+
 // Users eligible for the Content Workspace/Calendar/Table, Published Content
 // and Analytics filter. Membership is the source of each user's ARF versus
 // school affiliation; the content they happened to edit does not change it.
@@ -228,7 +282,7 @@ export function mediaPicsForScope(people=[],contents=[],scope='ALL',schoolId='')
  * A post contributes only to the PIC specified in Content Workspace.
  */
 export function mediaArfContributorScores(people=[],members=[],contents=[],publications=[],targets=[],period='',mode='week',selectedUserId=''){
- if(mode!=='week'&&mode!=='month')throw Error('Invalid ARF score period');
+ if(!['week','month','range'].includes(mode))throw Error('Invalid ARF score period');
  const currentContents=contents.filter(c=>c.scope==='ARF'&&!c.archived_at);
  const contributors=mediaPicsForScope(people,currentContents,'ARF')
   .filter(p=>!selectedUserId||p.id===selectedUserId);
@@ -237,7 +291,9 @@ export function mediaArfContributorScores(people=[],members=[],contents=[],publi
   const userPosts=publications.filter(p=>p.school_id==null&&contentIds.has(p.content_id));
   const result=mode==='week'
    ?mediaWeeklyScore(null,period,userPosts,targets)
-   :mediaMonthlyScore(null,period,userPosts,targets);
+   :mode==='month'
+    ?mediaMonthlyScore(null,period,userPosts,targets)
+    :mediaDateRangeScore(null,period.from,period.to,userPosts,targets);
   return {...result,user_id:person.id,coordinator:person.full_name||'PIC ARF',
    school:{id:null,name:'ARF',regional:'Yayasan'}};
  }).sort((a,b)=>a.coordinator.localeCompare(b.coordinator,'id'));

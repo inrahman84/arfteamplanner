@@ -3,7 +3,7 @@ import {store,isConnected} from './store.js';
 import {safe,validAttachment} from './core.js';
 import {createMediaPerformanceXlsx} from './media-export.js';
 import {loadJsPDF} from './pdf-report.js';
-import {mediaWeekStart,mediaWeeklyScore,mediaMonthlyScore,mediaMonthMondays,mediaPeriodFor,mediaRoleLabel,mediaStatuses,mediaUsersForScope,mediaArfContributorScores,mediaContentStatusCounts,mediaPicsForScope,mediaBuildPublicationProofs,mediaMetricTimeline} from './media-utils.js';
+import {mediaWeekStart,mediaWeeklyScore,mediaMonthlyScore,mediaMonthMondays,mediaPeriodFor,mediaRoleLabel,mediaStatuses,mediaUsersForScope,mediaArfContributorScores,mediaContentStatusCounts,mediaPicsForScope,mediaBuildPublicationProofs,mediaMetricTimeline,mediaDateRangeScore} from './media-utils.js';
 
 const root=document.getElementById('media-root');
 const PLATFORM=['Instagram','TikTok'];
@@ -33,7 +33,7 @@ function notificationCenter(){
 
 const MENU=['Dashboard','Content Workspace','Content Calendar','Content Table','Published Content','Review & Feedback','Performance Analytics','Administration','User & Role Management','Archive'];
 const statusOptions=['Planned','In Production','In Review','Revision','Approved','Scheduled','Published'];
-const M={comments:[],notifications:[],notificationOpen:false,view:'Dashboard',member:null,profile:null,schools:[],accounts:[],targets:[],categories:[],contents:[],publications:[],metrics:[],reviews:[],members:[],people:[],school:'',platform:'',week:mediaWeekStart(),month:new Date().toISOString().slice(0,7),scope:'ALL',userFilter:'',metricContentFilter:'',modal:null,editing:null,busy:false,error:'',toast:'',mobileMenu:false};
+const M={comments:[],notifications:[],notificationOpen:false,view:'Dashboard',member:null,profile:null,schools:[],accounts:[],targets:[],categories:[],contents:[],publications:[],metrics:[],reviews:[],members:[],people:[],school:'',platform:'',week:mediaWeekStart(),month:mediaPeriodFor(new Date()).slice(0,7),monthlyMode:'month',rangeFrom:mediaPeriodFor(new Date()).slice(0,7)+'-01',rangeTo:mediaPeriodFor(new Date()).slice(0,10),scope:'ALL',userFilter:'',metricContentFilter:'',modal:null,editing:null,busy:false,error:'',toast:'',mobileMenu:false};
 const central=()=>['ARF_MANAGER','ARF_MEDIA_COORDINATOR'].includes(M.member?.role);
 const manager=()=>M.member?.role==='ARF_MANAGER';
 const userSchool=()=>M.member?.role==='SCHOOL_MEDIA_COORDINATOR'?M.member.school_id:null;
@@ -125,14 +125,39 @@ const targetSchools=()=>{
   return [{id:null,name:'ARF',regional:'Yayasan'},...schools];
  return schools;
 };
-const arfContributorRows=mode=>mediaArfContributorScores(M.people,M.members,M.contents,M.publications,M.targets,
- mode==='week'?M.week:M.month,mode,M.userFilter);
+const arfContributorRows=(mode,period=mode==='week'?M.week:M.month)=>
+ mediaArfContributorScores(M.people,M.members,M.contents,M.publications,M.targets,period,mode,M.userFilter);
 const scores=()=>central()&&M.scope==='ARF'?arfContributorRows('week')
  :targetSchools().map(s=>({...mediaWeeklyScore(s.id,M.week,targetPublications(),M.targets),school:s}))
   .sort((a,b)=>(a.score??-1)-(b.score??-1));
-const monthlyScores=()=>central()&&M.scope==='ARF'?arfContributorRows('month')
- :targetSchools().map(s=>({...mediaMonthlyScore(s.id,M.month,targetPublications(),M.targets),school:s}))
-  .sort((a,b)=>(a.score??-1)-(b.score??-1));
+const rangeSelected=()=>M.view==='Dashboard'&&M.monthlyMode==='range';
+const monthlyRangeError=()=>{
+ if(!rangeSelected())return '';
+ if(!M.rangeFrom||!M.rangeTo)return 'Pilih tanggal awal dan akhir.';
+ const validDay=value=>{
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+  const date=new Date(value+'T00:00:00Z');
+  return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===value;
+ };
+ if(!validDay(M.rangeFrom)||!validDay(M.rangeTo))return 'Gunakan tanggal kalender yang valid.';
+ const days=(Date.parse(M.rangeTo+'T00:00:00Z')-Date.parse(M.rangeFrom+'T00:00:00Z'))/86400000+1;
+ if(!Number.isFinite(days)||days<1)return 'Tanggal akhir harus sama atau setelah tanggal awal.';
+ if(days>366)return 'Rentang tanggal maksimal 366 hari.';
+ return '';
+};
+const monthlyScores=()=>{
+ const isRange=rangeSelected();
+ if(isRange&&monthlyRangeError())return [];
+ const period=isRange?{from:M.rangeFrom,to:M.rangeTo}:M.month;
+ const rows=central()&&M.scope==='ARF'
+  ?arfContributorRows(isRange?'range':'month',period)
+  :targetSchools().map(s=>({
+    ...(isRange?mediaDateRangeScore(s.id,period.from,period.to,targetPublications(),M.targets)
+      :mediaMonthlyScore(s.id,M.month,targetPublications(),M.targets)),school:s
+   }));
+ return rows.sort((a,b)=>((a.school?.name||'').localeCompare(b.school?.name||'','id'))||
+   (a.coordinator||'').localeCompare(b.coordinator||'','id'));
+};
 function shell(){
  const links=MENU.filter(n=>central()||!['Administration','User & Role Management'].includes(n)).map(label=>'<button type="button" class="mh-nav-link '+(label===M.view?'active':'')+'" data-mh-view="'+text(label)+'">'+mediaIcon(label)+'<span>'+text(label)+'</span></button>').join('');
  return '<div class="mh-shell"><aside class="mh-sidebar '+(M.mobileMenu?'show':'')+'"><div class="mh-brand"><span class="mh-mark">ARF</span><div>ARF <strong>Media Hub</strong><small>ONE FOUNDATION · ONE STANDARD</small></div></div><div class="mh-section-label">MODULES</div><a class="mh-module-link" href="/">▦ &nbsp; Workflow Planner</a><div class="mh-module-selected">◉ &nbsp; ARF Media Hub</div><div class="mh-section-label">MEDIA MANAGEMENT</div>'+links+'<div class="mh-side-foot"><span>'+text(M.profile?.full_name||'')+'</span><small>'+text(mediaRoleLabel(M.member?.role))+'</small><button type="button" class="mh-btn-outline" data-mh-action="logout">Sign out</button></div></aside><div class="mh-main"><header class="mh-top"><button class="mh-mobile-trigger" data-mh-action="menu">☰</button><div><span class="mh-overline">ARF MEDIA MANAGEMENT</span><h1>'+text(M.view)+'</h1></div><div class="mh-top-actions">'+notificationCenter()+'<a class="mh-top-module" href="/">Workflow Planner</a></div></header><div class="mh-body">'+(M.error?'<div class="mh-alert">'+text(M.error)+'</div>':'')+(M.toast?'<div class="mh-success">'+text(M.toast)+'</div>':'')+filters()+view()+'</div></div></div>'+modal();
@@ -157,7 +182,7 @@ function filters(){
   PLATFORM.map(p=>'<option '+(p===M.platform?'selected':'')+'>'+p+'</option>').join(''));
  const week=['Dashboard','Performance Analytics'].includes(M.view)
   ?input('Minggu (Senin)','filter_week',M.week,'date'):'';
- const month=['Dashboard','Performance Analytics'].includes(M.view)
+ const month=M.view==='Performance Analytics'
   ?input('Bulan Capaian','filter_month',M.month,'month'):'';
  return '<div class="mh-filterbar">'+scopes+school+user+platform+week+month+'</div>';
 }
@@ -185,12 +210,31 @@ function performanceSummary(list,label){
  '</div>';
 }
 function monthlyPerformanceSection(){
- const rows=monthlyScores();
+ const isRange=rangeSelected();
+ const invalid=monthlyRangeError();
+ const rows=invalid?[]:monthlyScores();
+ const periodLabel=isRange?'Rentang '+M.rangeFrom+' – '+M.rangeTo:'Bulan '+M.month;
+ const monthlyControls=M.view==='Dashboard'?
+  '<div class="mh-monthly-period">'+
+   select('Jenis Periode','monthly_mode',
+    '<option value="month" '+(!isRange?'selected':'')+'>Bulan</option>'+
+    '<option value="range" '+(isRange?'selected':'')+'>Rentang Tanggal</option>')+
+   (isRange?input('Dari Tanggal','monthly_from',M.rangeFrom,'date')+
+    input('Sampai Tanggal','monthly_to',M.rangeTo,'date'):
+    input('Pilih Bulan','monthly_month',M.month,'month'))+
+   '</div>':'';
+ const periodDesc=isRange
+  ?'Publikasi Verified berdasarkan tanggal terbit WIB antara '+M.rangeFrom+' sampai '+M.rangeTo+' (inklusif).'
+  :'Publikasi Verified dihitung berdasarkan tanggal terbit aktual dalam bulan '+M.month+' (WIB).';
+ const explanation=isRange
+  ?'Target pada rentang khusus dihitung proporsional berdasarkan jumlah hari dari target mingguan yang berlaku (dibulatkan ke atas per platform). Publikasi hanya dihitung jika berstatus Verified dan tanggal terbitnya berada dalam rentang terpilih.'
+  :'Publikasi masuk bulan sesuai tanggal terbit aktual WIB; minggu lintas bulan tidak menggeser bulan publikasi. Target bulanan berasal dari '+mediaMonthMondays(M.month).length+' minggu yang hari Seninnya berada dalam bulan terpilih.';
  return '<section class="mh-card">'+heading('Capaian Target Bulanan'+(central()&&M.scope==='ARF'?' ARF':''),
- 'Publikasi Verified dihitung berdasarkan tanggal terbit aktual dalam bulan '+M.month+' (WIB).')+
- performanceSummary(rows,'Bulan '+M.month)+
- '<p class="mh-note">Publikasi masuk bulan sesuai tanggal terbit aktual WIB; minggu lintas bulan tidak menggeser bulan publikasi. Target berasal dari '+mediaMonthMondays(M.month).length+' minggu dengan hari Senin dalam bulan terpilih.</p>'+
- scoreTable(rows)+'</section>';
+  periodDesc)+monthlyControls+
+  (invalid?'<p class="mh-alert" role="alert">'+text(invalid)+'</p>':
+   performanceSummary(rows,periodLabel)+
+   '<p class="mh-note">'+text(explanation)+'</p>'+
+   scoreTable(rows))+'</section>';
 }
 
 function contentProgressDonut(){
@@ -227,7 +271,44 @@ function dashboard(){
   '<div class="mh-dashboard-grid mh-dashboard-periods">'+weeklySection+monthlyPerformanceSection()+'</div>';
 }
 
+/**
+ * One genuinely tabular school list per KPI section. Unlike the earlier
+ * responsive card view, each school occupies exactly one <tr> on all screens.
+ * PIC is displayed beneath the school name to conserve horizontal space.
+ */
+function dashboardSchoolTable(list){
+ const contributors=central()&&M.scope==='ARF'&&list.some(r=>!!r.user_id);
+ const sorted=[...list].sort((a,b)=>
+  (a.school?.name||'').localeCompare(b.school?.name||'','id')||
+  (a.coordinator||'').localeCompare(b.coordinator||'','id'));
+ const body=sorted.map(row=>{
+  const pic=row.coordinator||personBy(M.members.find(member=>
+   row.school.id===null?member.role==='ARF_MEDIA_COORDINATOR'&&member.active
+    :member.role==='SCHOOL_MEDIA_COORDINATOR'&&member.school_id===row.school.id&&member.active)?.user_id);
+  const deficit=(row.neededIG?'IG '+row.neededIG+' ':'')+
+    (row.neededTT?'TikTok '+row.neededTT:'')||'Memenuhi';
+  const scoreText=row.eligible?row.score+'%':'N/A';
+  return '<tr>'+
+   '<td class="mh-school-primary"><button type="button" class="mh-institution-link" data-mh-action="dashboard-focus"'+
+    ' data-scope="'+(row.school.id===null?'ARF':'SCHOOL')+'" data-school="'+text(row.school.id||'')+
+    '" data-user="'+text(row.user_id||'')+'">'+text(row.school.name)+'</button>'+
+    '<small>'+text(row.school.regional||'')+'</small>'+
+    (pic&&pic!=='—'?'<small>PIC: '+text(pic)+'</small>':'')+
+    '<span class="mh-school-mobile-detail">Pending: '+row.pending+' · '+text(deficit)+'</span></td>'+
+   '<td class="mh-num">'+row.ig+'/'+row.quotaIG+'</td>'+
+   '<td class="mh-num">'+row.tt+'/'+row.quotaTT+'</td>'+
+   '<td class="mh-num mh-school-secondary">'+row.pending+'</td>'+
+   '<td class="mh-num"><span class="mh-score '+(row.score===100?'complete':'')+'">'+text(scoreText)+'</span></td>'+
+   '<td class="mh-school-secondary">'+text(deficit)+'</td></tr>';
+ }).join('');
+ return (contributors?'<p class="mh-note">Capaian ARF berdasarkan PIC yang ditugaskan, bukan pembuat konten.</p>':'')+
+  '<div class="mh-school-table-wrap"><table class="mh-school-table" aria-label="Daftar capaian target per sekolah">'+
+  '<thead><tr><th>Sekolah / Institusi</th><th>Instagram</th><th>TikTok</th><th class="mh-school-secondary">Pending</th><th>Skor</th><th class="mh-school-secondary">Kekurangan</th></tr></thead>'+
+  '<tbody>'+body+(!sorted.length?'<tr><td colspan="6">Belum ada sekolah atau institusi untuk cakupan ini.</td></tr>':'')+
+  '</tbody></table></div>';
+}
 function scoreTable(list){
+ if(M.view==='Dashboard')return dashboardSchoolTable(list);
  const contributors=central()&&M.scope==='ARF'&&list.some(row=>!!row.user_id);
  const table='<div class="mh-table-wrap"><table class="mh-table"><thead><tr><th>Cakupan / Institusi</th><th>'+(M.view==='Dashboard'?'PIC':'Pengguna (Pembuat/PIC)')+'</th><th>Instagram</th><th>TikTok</th><th>Pending</th><th>Skor</th><th>Kekurangan</th></tr></thead><tbody>'+
   list.map(row=>'<tr><td>'+
@@ -1055,6 +1136,10 @@ document.addEventListener('change',e=>{
  if(n==='metric_content'){M.metricContentFilter=e.target.value;render();}
  if(n==='filter_platform'){M.platform=e.target.value;render();}
  if(n==='filter_week'){M.week=mediaWeekStart(e.target.value);render();}
+ if(n==='monthly_mode'){M.monthlyMode=e.target.value==='range'?'range':'month';render();}
+ if(n==='monthly_month'){M.month=e.target.value;render();}
+ if(n==='monthly_from'){M.rangeFrom=e.target.value;render();}
+ if(n==='monthly_to'){M.rangeTo=e.target.value;render();}
  if(n==='month'||n==='filter_month'){M.month=e.target.value;render();}
  if(e.target.closest('.mh-form')&&['scope','status','school_id','assigned_to','planned_platforms','publish_platform','platform','content_id','role'].includes(n))syncModalFields(e.target.closest('.mh-form'));
 });
