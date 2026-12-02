@@ -310,22 +310,59 @@ function review(){
  (central()?button('Verify','publication-verify','data-id="'+text(p.id)+'"')+button('Reject','publication-reject','data-id="'+text(p.id)+'"'):'Menunggu pusat')+'</div></div>').join('')+
  (!pubs.length?'<p>Tidak ada publikasi menunggu verifikasi.</p>':'')+'</section>';
 }
+const METRIC_SERIES=[
+ ['views','Views','#3f6276'],['likes','Likes','#009b4c'],
+ ['comments','Comments','#c89b55'],['shares','Shares','#6c79a7']
+];
+function metricsLineMarks(rows,key,label,color){
+ const format=n=>Number(n).toLocaleString('id-ID');
+ const last=rows.at(-1)?.[key]??0;
+ if(!rows.length)return '<article class="mh-metric-tile"><div class="mh-metric-tile-head"><h3>'+text(label)+'</h3><strong>—</strong></div><p class="mh-metric-empty">Belum ada pengamatan metrik.</p></article>';
+ const w=420,h=180,l=44,r=14,t=15,b=35;
+ const max=Math.max(1,...rows.map(row=>Number(row[key]||0)));
+ const points=rows.map((row,i)=>({
+  x:l+(rows.length===1?.5:i/(rows.length-1))*(w-l-r),
+  y:t+(1-Number(row[key]||0)/max)*(h-t-b),
+  day:row.day,value:row[key]||0
+ }));
+ const path=points.map((p,i)=>(i?'L':'M')+p.x.toFixed(1)+','+p.y.toFixed(1)).join(' ');
+ const dots=points.map(p=>'<circle cx="'+p.x.toFixed(1)+'" cy="'+p.y.toFixed(1)+'" r="4.3" fill="'+color+'" stroke="white" stroke-width="2"><title>'+text(p.day+': '+format(p.value))+'</title></circle>').join('');
+ const dates=rows.length===1
+  ?'<text x="'+points[0].x+'" y="'+(h-8)+'" text-anchor="middle">'+text(rows[0].day)+'</text>'
+  :'<text x="'+l+'" y="'+(h-8)+'">'+text(rows[0].day)+'</text><text x="'+(w-r)+'" y="'+(h-8)+'" text-anchor="end">'+text(rows.at(-1).day)+'</text>';
+ const plot='<path d="M'+l+','+t+'V'+(h-b)+'H'+(w-r)+'" stroke="#d8e4db" fill="none"/>'+
+  '<path d="M'+l+','+(t+(h-t-b)/2)+'H'+(w-r)+'" stroke="#e6eee6" stroke-dasharray="4 5"/>'+
+  '<text x="'+(l-6)+'" y="'+(t+4)+'" text-anchor="end">'+format(max)+'</text>'+
+  '<text x="'+(l-6)+'" y="'+(h-b+4)+'" text-anchor="end">0</text>'+
+  '<path d="'+path+'" stroke="'+color+'" fill="none" stroke-width="2.6" stroke-linejoin="round"/>'+dots+dates;
+ return '<article class="mh-metric-tile"><div class="mh-metric-tile-head"><h3>'+text(label)+'</h3><strong>'+format(last)+'</strong></div>'+
+  '<svg viewBox="0 0 '+w+' '+h+'" class="mh-metric-svg" role="img" aria-label="'+text('Line and Marks '+label+' dari '+rows.length+' tanggal pengamatan')+'">'+plot+'</svg></article>';
+}
 function analytics(){
  const list=scores(),eligible=list.filter(r=>r.eligible),posts=publishedRecords();
- return heading('Performance Analytics','Capaian target mingguan dan bulanan, serta metrik aktual konten Published. Filter pengguna mencakup PIC atau pembuat konten.',button('Export XLSX','export-xlsx')+button('Export PDF','export-pdf'))+
- '<div class="mh-stat-grid">'+kpi('Rata-rata sekolah',eligible.length?Math.round(eligible.reduce((n,r)=>n+r.score,0)/eligible.length)+'%':'N/A','Target publikasi terverifikasi')+
- kpi('Compliance Rate',eligible.length?Math.round(eligible.filter(r=>r.score===100).length/eligible.length*100)+'%':'N/A','Sekolah mencapai target')+
- kpi('IG Verified',list.reduce((n,r)=>n+r.ig,0),'Target Instagram')+kpi('TikTok Verified',list.reduce((n,r)=>n+r.tt,0),'Target TikTok')+'</div>'+
- '<section class="mh-card">'+heading('Metrik Konten Published','Isi Views, Likes, Comments, Shares dan Tanggal Pengamatan pada setiap konten yang terbit.')+
- '<div class="mh-table-wrap"><table class="mh-table"><thead><tr><th>Konten</th><th>Platform</th><th>Tanggal Isian Metrik</th><th>Views</th><th>Likes</th><th>Comments</th><th>Shares</th><th>Aksi</th></tr></thead><tbody>'+
- posts.map(p=>{const m=latestMetrics(p.id),c=M.contents.find(c=>c.id===p.content_id);
- return '<tr><td><b>'+text(c?.title||'—')+'</b><small>'+text(contentSchool(c||{scope:'ARF'}))+'</small></td><td>'+text(p.platform)+'</td><td>'+fmt(m?.observed_at)+'</td>'+
- ['views','likes','comments','shares'].map(k=>'<td>'+text(m?.[k]??'—')+'</td>').join('')+
- '<td>'+button('Edit Metriks','metric-edit','data-id="'+text(p.id)+'"')+'</td></tr>';
- }).join('')+(!posts.length?'<tr><td colspan="8">Belum ada konten Published.</td></tr>':'')+'</tbody></table></div></section>'+
- '<section class="mh-card">'+heading('Capaian Target Mingguan','Jumlah publikasi terverifikasi berdasarkan sekolah dan platform.')+scoreTable(list)+'</section>'+
- monthlyPerformanceSection();
+ const contents=[...new Map(posts.map(p=>[p.content_id,M.contents.find(c=>c.id===p.content_id)]).filter(x=>x[1])).values()];
+ const selected=contents.some(c=>c.id===M.metricContentFilter)?M.metricContentFilter:'';
+ const filtered=selected?posts.filter(p=>p.content_id===selected):posts;
+ const timeline=mediaMetricTimeline(filtered,M.metrics);
+ return heading('Performance Analytics','Capaian target dan metrik aktual konten Published; filter pengguna mencakup PIC atau pembuat.',button('Export XLSX','export-xlsx')+button('Export PDF','export-pdf'))+
+  '<div class="mh-stat-grid">'+kpi('Rata-rata sekolah',eligible.length?Math.round(eligible.reduce((n,r)=>n+r.score,0)/eligible.length)+'%':'N/A','Target publikasi terverifikasi')+
+  kpi('Compliance Rate',eligible.length?Math.round(eligible.filter(r=>r.score===100).length/eligible.length*100)+'%':'N/A','Sekolah mencapai target')+
+  kpi('IG Verified',list.reduce((n,r)=>n+r.ig,0),'Target Instagram')+kpi('TikTok Verified',list.reduce((n,r)=>n+r.tt,0),'Target TikTok')+'</div>'+
+  '<section class="mh-card">'+heading('Grafik Metrik Konten Published','Line & Marks per tanggal pengamatan (WIB). Tampilkan semua konten atau pilih satu konten Published.')+
+  '<div class="mh-analytics-metric-filter">'+select('Filter Konten Published','metric_content',options(contents,selected,'Semua Konten Published','title'))+'</div>'+
+  '<div class="mh-metric-chart-grid">'+METRIC_SERIES.map(([key,label,color])=>metricsLineMarks(timeline,key,label,color)).join('')+'</div>'+
+  '<p class="mh-note">Setiap titik adalah total metrik terbaru per publikasi pada tanggal pengamatan. Riwayat pengamatan sebelumnya dipertahankan; filter berlaku juga pada tabel di bawah.</p></section>'+
+  '<section class="mh-card">'+heading('Metrik Konten Published','Catat Views, Likes, Comments, Shares dan Tanggal Pengamatan pada masing-masing publikasi.')+
+  '<div class="mh-table-wrap"><table class="mh-table"><thead><tr><th>Konten</th><th>Platform</th><th>Tanggal Isian Metrik</th><th>Views</th><th>Likes</th><th>Comments</th><th>Shares</th><th>Aksi</th></tr></thead><tbody>'+
+  filtered.map(p=>{const m=latestMetrics(p.id),c=M.contents.find(c=>c.id===p.content_id);
+   return '<tr><td><b>'+text(c?.title||'—')+'</b><small>'+text(contentSchool(c||{scope:'ARF'}))+'</small></td><td>'+text(p.platform)+'</td><td>'+fmt(m?.observed_at)+'</td>'+
+   ['views','likes','comments','shares'].map(k=>'<td>'+text(m?.[k]??'—')+'</td>').join('')+
+   '<td>'+button(m?'Tambah Pengamatan':'Isi Metriks','metric-edit','data-id="'+text(p.id)+'"')+'</td></tr>';
+  }).join('')+(!filtered.length?'<tr><td colspan="8">Belum ada konten Published untuk filter ini.</td></tr>':'')+'</tbody></table></div></section>'+
+  '<section class="mh-card">'+heading('Capaian Target Mingguan','Jumlah publikasi terverifikasi berdasarkan sekolah dan platform.')+scoreTable(list)+'</section>'+
+  monthlyPerformanceSection();
 }
+
 function administration(){
  if(!central())return '<p>Tidak memiliki akses Administration.</p>';
  const operations=(edit,remove,id,active)=>button('Edit',edit,'data-id="'+text(id)+'"')+
