@@ -89,7 +89,9 @@ test('Performance Analytics weekly and monthly summaries use progress charts, no
 
 test('Content is chosen from Published metrics table rather than chart dropdown',()=>{
  const analytics=ui.slice(ui.indexOf('function analytics(){'),ui.indexOf('function administration(){'));
- assert.ok(analytics.includes("button(active?'Sedang Ditampilkan':'Tampilkan Grafik','analytics-plot-content'"));
+ assert.ok(analytics.includes('data-mh-plot-row data-id='));
+ assert.ok(analytics.includes('role="button" tabindex="0" aria-pressed='));
+ assert.ok(!analytics.includes("button(active?'Sedang Ditampilkan':'Tampilkan Grafik','analytics-plot-content'"));
  assert.ok(analytics.includes('mediaAverageMetricTimeline(posts,M.metrics)'));
  assert.ok(analytics.includes('mediaMetricTimeline(posts.filter(p=>p.content_id===selectedContent.id),M.metrics)'));
  assert.ok(analytics.includes("button('Kembali ke Grafik Rata-Rata','analytics-average')"));
