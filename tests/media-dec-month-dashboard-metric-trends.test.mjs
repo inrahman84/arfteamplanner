@@ -77,8 +77,9 @@ test('Metric history migration is additive and chart reads all observations',()=
  assert.match(migration,/DROP CONSTRAINT IF EXISTS media_metrics_publication_id_key/);
  assert.match(migration,/CREATE INDEX IF NOT EXISTS media_metrics_post_observed_idx/);
  assert.ok(app.includes("mediaMetricTimeline(filtered,M.metrics)"));
- assert.ok(app.includes("'metric_content'"));
- assert.ok(app.includes("if(n==='metric_content')"));
+ assert.ok(app.includes("action==='analytics-plot-content'"));
+ assert.ok(app.includes("mediaAverageMetricTimeline(posts,M.metrics)"));
+ assert.ok(!app.includes("if(n==='metric_content')"));
  assert.ok(app.includes("await store.rest('media_metrics','POST'"));
  assert.ok(!app.includes("if(current)await createOrUpdate('media_metrics',record,current.id)"));
 });
