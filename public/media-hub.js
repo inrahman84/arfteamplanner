@@ -361,6 +361,16 @@ function sortTableHeader(label,table,key){
  const icon=direction==='asc'?'↑':direction==='desc'?'↓':'↕';
  return '<th aria-sort="'+aria+'"><button type="button" class="mh-sort-header" data-mh-action="table-sort" data-table="'+table+'" data-key="'+key+'" aria-label="'+text('Urutkan '+label+(active?' '+(direction==='asc'?'menaik':'menurun'):'') )+'">'+text(label)+' <span aria-hidden="true" class="mh-sort-icon">'+icon+'</span></button></th>';
 }
+function mobileSortControls(table,columns){
+ const selected=M.tableSort[table];
+ return '<div class="mh-mobile-sort-controls">'+
+  select('Urutkan menurut','sort_key_'+table,
+   columns.map(([label,key])=>'<option value="'+key+'" '+(selected.key===key?'selected':'')+'>'+text(label)+'</option>').join(''))+
+  select('Arah','sort_dir_'+table,
+   '<option value="asc" '+(selected.direction==='asc'?'selected':'')+'>A–Z / Terlama</option>'+
+   '<option value="desc" '+(selected.direction==='desc'?'selected':'')+'>Z–A / Terbaru</option>')+
+  '</div>';
+}
 function sortedContentRows(rows){
  const state=M.tableSort.content;
  const getters={
@@ -389,7 +399,8 @@ function contentTable(){
   ['Kategori','category'],['PIC','pic'],['Status','status'],['Jadwal','planned_at']
  ];
  return heading('Content Table','Daftar lengkap konten dan proses produksi. Klik judul kolom untuk mengurutkan data.',contentAction())+
- '<section class="mh-card"><div class="mh-table-wrap"><table class="mh-table mh-sortable-table"><thead><tr>'+
+ '<section class="mh-card">'+mobileSortControls('content',columns)+
+ '<div class="mh-table-wrap"><table class="mh-table mh-sortable-table"><thead><tr>'+
  columns.map(([label,key])=>sortTableHeader(label,'content',key)).join('')+'<th>Aksi</th></tr></thead><tbody>'+
  content.map(c=>'<tr><td><b>'+text(c.title)+'</b></td><td>'+text(contentSchool(c))+'</td><td>'+text(platformLabels(c))+'</td><td>'+text(M.categories.find(x=>x.id===c.category_id)?.name||'—')+'</td><td>'+text(personBy(c.assigned_to))+'</td><td>'+text(c.status)+'</td><td>'+fmt(c.planned_at)+'</td><td>'+button('Detail','content-edit','data-id="'+text(c.id)+'"')+'</td></tr>').join('')+
  (!content.length?'<tr><td colspan="8">Belum ada konten.</td></tr>':'')+'</tbody></table></div></section>';
@@ -413,7 +424,8 @@ function publications(){
   ['Verifikasi','verification_status'],['Keterangan','rejection_reason']
  ];
  return heading('Published Content','Bukti publikasi per platform. Status Pending belum masuk skor resmi. Klik judul kolom untuk mengurutkan data.',button('+ Submit Publication','publication-new'))+
- '<section class="mh-card"><div class="mh-table-wrap"><table class="mh-table mh-sortable-table"><thead><tr>'+
+ '<section class="mh-card">'+mobileSortControls('published',columns)+
+ '<div class="mh-table-wrap"><table class="mh-table mh-sortable-table"><thead><tr>'+
  columns.map(([label,key])=>sortTableHeader(label,'published',key)).join('')+'<th>Aksi</th></tr></thead><tbody>'+
  data.map(p=>'<tr><td>'+text(M.contents.find(c=>c.id===p.content_id)?.title||'—')+'</td><td>'+text(schoolName(p.school_id))+'</td><td>'+text(p.platform)+'</td><td>'+fmt(p.actual_at)+'</td><td>'+textLink(p.public_url,'Buka Post')+'</td><td><span class="mh-status '+text(p.verification_status)+'">'+text(p.verification_status)+'</span></td><td>'+text(p.rejection_reason||'—')+'</td><td>'+(['draft','rejected'].includes(p.verification_status)?button('Perbaiki','publication-edit','data-id="'+text(p.id)+'"'):(p.verification_status==='verified'&&manager()?button('Withdraw','publication-withdraw','data-id="'+text(p.id)+'"'):'—'))+'</td></tr>').join('')+
  (!data.length?'<tr><td colspan="8">Belum ada publikasi.</td></tr>':'')+'</tbody></table></div></section>';
@@ -632,8 +644,10 @@ function contentCommentsPanel(content){
 async function saveComment(contentId,body,mentionUserId){
  const value=(body||'').trim();
  const content=M.contents.find(c=>c.id===contentId);
- if(!content||content.archived_at)throw Error('Konten tidak tersedia untuk diskusi.');
- if(mentionUserId&&![content.assigned_to,content.created_by].includes(mentionUserId))
+ if(content?.archived_at)throw Error('Konten arsip tidak dapat dikomentari.');
+ // New content can receive its first comment directly after POST, before
+ // the in-memory contents cache refreshes. Server-side RLS validates mentions.
+ if(content&&mentionUserId&&![content.assigned_to,content.created_by].includes(mentionUserId))
   throw Error('Tag hanya dapat diberikan kepada PIC atau pembuat konten.');
  if(!value)return;
  if(value.length>2000)throw Error('Komentar maksimal 2000 karakter.');
@@ -1313,6 +1327,16 @@ document.addEventListener('keydown',e=>{
 });
 document.addEventListener('change',e=>{
  const n=e.target.name||e.target.dataset.mhFilter;
+ if(n&&(/^(sort_key_|sort_dir_)/).test(n)){
+  const [kind,table]=n.startsWith('sort_key_')?['key',n.slice('sort_key_'.length)]:['direction',n.slice('sort_dir_'.length)];
+  if(TABLE_SORT_KEYS[table]){
+   const value=e.target.value;
+   if(kind==='key'&&TABLE_SORT_KEYS[table].includes(value))M.tableSort[table]={...M.tableSort[table],key:value};
+   if(kind==='direction'&&['asc','desc'].includes(value))M.tableSort[table]={...M.tableSort[table],direction:value};
+   render();
+  }
+  return;
+ }
  if(n==='filter_school'){M.school=e.target.value;M.userFilter='';M.metricContentFilter='';render();}
  if(n==='filter_scope'){
   M.scope=e.target.value;
