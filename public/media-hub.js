@@ -376,21 +376,42 @@ function publications(){
 function review(){
  const pubs=filteredPublications().filter(p=>p.verification_status==='pending');
  const pending=eligibleContents().filter(c=>c.status==='In Review');
- return heading('Review & Feedback','Koordinator Sekolah → Koordinator ARF; konten Koordinator ARF → ARF Manager. Revisi wajib disertai catatan.')+
- '<section class="mh-card"><h3>Konten Menunggu Review ('+pending.length+')</h3>'+
- pending.map(c=>{
+ const reviewCards=pending.map(c=>{
   const last=M.reviews.find(r=>r.content_id===c.id);
-  return '<div class="mh-review-line"><div><strong>'+text(c.title)+'</strong><small>'+text(contentSchool(c))+' · V'+c.version+' · Reviewer: '+text(reviewFor(c))+'</small><p>'+text(c.caption||c.brief)+'</p>'+
-  (last?.decision==='revision'?'<p><b>Catatan revisi terakhir:</b> '+text(last.feedback)+'</p>':'')+'</div><div class="mh-actions-cell">'+
-  button('Buka Kartu','review-open','data-id="'+text(c.id)+'"')+
-  (canReview(c)?button('Approved → Scheduled','content-approve','data-id="'+text(c.id)+'"')+
-     button('Revision','content-revision','data-id="'+text(c.id)+'"'):'Menunggu '+text(reviewFor(c)))+'</div></div>';
- }).join('')+(!pending.length?'<p>Tidak ada konten menunggu review.</p>':'')+'</section>'+
- '<section class="mh-card"><h3>Verifikasi Publikasi ('+pubs.length+')</h3>'+
- pubs.map(p=>'<div class="mh-review-line"><div><strong>'+text(M.contents.find(c=>c.id===p.content_id)?.title||'Publication')+' · '+text(p.platform)+'</strong><small>'+text(schoolName(p.school_id))+' · '+fmt(p.actual_at)+'</small><p>'+textLink(p.public_url,'Buka Bukti Publikasi')+'</p></div><div>'+
- (central()?button('Verify','publication-verify','data-id="'+text(p.id)+'"')+button('Reject','publication-reject','data-id="'+text(p.id)+'"'):'Menunggu pusat')+'</div></div>').join('')+
- (!pubs.length?'<p>Tidak ada publikasi menunggu verifikasi.</p>':'')+'</section>';
+  const allowed=canReview(c);
+  return '<article class="mh-review-card" aria-label="Konten menunggu review: '+text(c.title)+'">'+
+   '<div class="mh-review-card-top"><span class="mh-review-card-kind">Menunggu Review</span><span class="mh-review-card-version">V'+text(c.version||1)+'</span></div>'+
+   '<h4 title="'+text(c.title)+'">'+text(c.title)+'</h4>'+
+   '<p class="mh-review-card-origin">'+text(contentSchool(c))+'</p>'+
+   '<div class="mh-review-card-info"><span>Platform: '+text(platformLabels(c))+'</span><span>Reviewer: '+text(reviewFor(c))+'</span></div>'+
+   '<p class="mh-review-card-excerpt">'+text(c.caption||c.brief||'Belum ada caption/brief.')+'</p>'+
+   (last?.decision==='revision'?'<p class="mh-review-card-alert">Revisi: '+text(last.feedback)+'</p>':'')+
+   '<div class="mh-review-card-actions">'+button('Buka Kartu','review-open','data-id="'+text(c.id)+'"')+
+   (allowed?button('Setujui','content-approve','data-id="'+text(c.id)+'"')+
+      button('Revisi','content-revision','data-id="'+text(c.id)+'"'):'<span class="mh-review-card-await">Menunggu '+text(reviewFor(c))+'</span>')+
+   '</div></article>';
+ }).join('');
+ const verificationCards=pubs.map(p=>{
+  const content=M.contents.find(c=>c.id===p.content_id);
+  return '<article class="mh-review-card" aria-label="Verifikasi publikasi: '+text(content?.title||'Konten')+'">'+
+   '<div class="mh-review-card-top"><span class="mh-review-card-kind verification">Verifikasi Publikasi</span><span class="mh-review-card-platform">'+text(p.platform)+'</span></div>'+
+   '<h4 title="'+text(content?.title||'Konten')+'">'+text(content?.title||'Konten')+'</h4>'+
+   '<p class="mh-review-card-origin">'+text(schoolName(p.school_id))+'</p>'+
+   '<div class="mh-review-card-info"><span>Terbit: '+fmt(p.actual_at)+'</span><span>Status: Pending</span></div>'+
+   '<div class="mh-review-card-evidence">'+textLink(p.public_url,'Buka Bukti Publikasi')+'</div>'+
+   '<div class="mh-review-card-actions">'+
+   (content?button('Buka Kartu','publication-preview','data-id="'+text(p.id)+'"'):'')+
+   (central()?button('Verifikasi','publication-verify','data-id="'+text(p.id)+'"')+
+    button('Tolak','publication-reject','data-id="'+text(p.id)+'"'):'<span class="mh-review-card-await">Menunggu pusat</span>')+
+   '</div></article>';
+ }).join('');
+ return heading('Review & Feedback','Periksa kartu konten dan bukti publikasi sebelum mengambil keputusan. Grid 4 kartu per baris pada layar desktop.')+
+  '<section class="mh-card mh-review-section"><div class="mh-review-section-head"><h3>Konten Menunggu Review</h3><span>'+pending.length+' konten</span></div>'+
+  '<div class="mh-review-card-grid">'+(reviewCards||'<p class="mh-review-empty">Tidak ada konten menunggu review.</p>')+'</div></section>'+
+  '<section class="mh-card mh-review-section"><div class="mh-review-section-head"><h3>Verifikasi Publikasi</h3><span>'+pubs.length+' publikasi</span></div>'+
+  '<div class="mh-review-card-grid">'+(verificationCards||'<p class="mh-review-empty">Tidak ada publikasi menunggu verifikasi.</p>')+'</div></section>';
 }
+
 const METRIC_SERIES=[
  ['views','Views','#3f6276'],['likes','Likes','#009b4c'],
  ['comments','Comments','#c89b55'],['shares','Shares','#6c79a7']
@@ -974,6 +995,13 @@ async function handleAction(action,element){
  if(action==='review-open'){
   const content=M.contents.find(c=>c.id===element.dataset.id);
   if(!content||content.archived_at||content.status!=='In Review')throw Error('Konten menunggu review tidak ditemukan.');
+  return startModal('review-preview',content);
+ }
+ if(action==='publication-preview'){
+  const publication=M.publications.find(p=>p.id===element.dataset.id);
+  const content=M.contents.find(c=>c.id===publication?.content_id);
+  if(!publication||publication.verification_status!=='pending'||!content||
+    content.archived_at||!contentMatches(content))throw Error('Bukti publikasi tidak ditemukan.');
   return startModal('review-preview',content);
  }
  if(action==='content-new')return startModal('content');
