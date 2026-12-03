@@ -614,18 +614,27 @@ const commentPersonName=(id,content)=>M.people.find(p=>p.id===id)?.full_name||
  (id===content?.created_by?'Pembuat Konten':id===content?.assigned_to?'PIC Konten':personBy(id));
 function contentCommentsPanel(content){
  const rows=content.id?M.comments.filter(comment=>comment.content_id===content.id):[];
+ const mentionIds=[...new Set([content.assigned_to,content.created_by||store.user?.id].filter(Boolean))];
+ const mentionOptions='<option value="">Tanpa tag</option>'+mentionIds.map(id=>
+  '<option value="'+text(id)+'">'+
+  text((id===content.assigned_to?'PIC':'Pembuat')+' · '+commentPersonName(id,content))+
+  '</option>').join('');
  const commentRows=rows.map(comment=>'<article class="mh-comment"><div class="mh-comment-meta"><strong>'+text(commentPersonName(comment.author_id,content))+'</strong><small>'+fmt(comment.created_at)+'</small></div>'+
  (comment.mention_user_id?'<span class="mh-comment-mention">@'+text(commentPersonName(comment.mention_user_id,content))+'</span>':'')+
  '<p>'+text(comment.body)+'</p></article>').join('');
  return '<aside class="mh-comments-panel" aria-label="Komentar konten"><div class="mh-comments-head"><h3>Komentar & Diskusi</h3><small>'+(content.id?rows.length+' komentar':'Konten baru')+'</small></div>'+
  '<div class="mh-comment-list">'+(rows.length?commentRows:'<p class="mh-note">Belum ada komentar pada konten ini.</p>')+'</div>'+
- '<div class="mh-comment-composer"><label for="mh-comment-text">Tulis komentar</label><textarea id="mh-comment-text" class="mh-comment-draft" rows="3" maxlength="2000" placeholder="Pesan, pertanyaan, atau catatan untuk PIC..."></textarea>'+
- '<label for="mh-comment-mention">Tag Pembuat / PIC</label><select id="mh-comment-mention" class="mh-comment-tag"><option value="">Tanpa tag</option></select>'+
+ '<div class="mh-comment-composer"><label for="mh-comment-text">Tulis komentar</label><textarea id="mh-comment-text" class="mh-comment-draft" rows="3" maxlength="2000" placeholder="Catatan review, arahan persetujuan, atau revisi untuk PIC..."></textarea>'+
+ '<label for="mh-comment-mention">Tag Pembuat / PIC</label><select id="mh-comment-mention" class="mh-comment-tag">'+mentionOptions+'</select>'+
  (content.id?button('Kirim Komentar','comment-send'):'<p class="mh-note">Komentar akan dikirim setelah Anda menyimpan konten baru.</p>')+
  '</div></aside>';
 }
 async function saveComment(contentId,body,mentionUserId){
  const value=(body||'').trim();
+ const content=M.contents.find(c=>c.id===contentId);
+ if(!content||content.archived_at)throw Error('Konten tidak tersedia untuk diskusi.');
+ if(mentionUserId&&![content.assigned_to,content.created_by].includes(mentionUserId))
+  throw Error('Tag hanya dapat diberikan kepada PIC atau pembuat konten.');
  if(!value)return;
  if(value.length>2000)throw Error('Komentar maksimal 2000 karakter.');
  await store.rest('media_content_comments','POST','',{content_id:contentId,author_id:store.user.id,
@@ -642,7 +651,7 @@ function reviewPreviewModal(c){
  ];
  const history=M.reviews.filter(r=>r.content_id===c.id).slice(0,5);
  return '<div class="mh-modal-shade" data-mh-action="close-modal"><div class="mh-dialog mh-content-dialog mh-review-dialog" role="dialog" aria-modal="true" aria-label="Pratinjau Konten">'+
-  '<div class="mh-dialog-head"><div><h2>Review Konten: '+text(c.title)+'</h2><small>Periksa brief, caption dan bukti sebelum memutuskan.</small></div>'+
+  '<div class="mh-dialog-head"><div><h2>Review Konten: '+text(c.title)+'</h2><small>Periksa konten, diskusikan dengan PIC melalui komentar, lalu pilih persetujuan atau revisi.</small></div>'+
   '<button type="button" data-mh-action="close-modal" aria-label="Tutup">✕</button></div>'+
   '<div class="mh-dialog-grid"><section class="mh-review-details">'+
   '<div class="mh-review-details-grid">'+fields.map(([label,value])=>
@@ -1060,7 +1069,7 @@ async function exportReport(format){
  }
 }
 function download(blob,name){const href=URL.createObjectURL(blob),link=document.createElement('a');link.href=href;link.download=name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(href),1000);}
-async function handleAction(action,element){
+async function handleAction(action,element,reviewDraft=null){
  if(action==='menu'){M.mobileMenu=!M.mobileMenu;render();return;}
  if(action==='table-sort'){
   const table=element.dataset.table,key=element.dataset.key;
@@ -1204,6 +1213,9 @@ async function handleAction(action,element){
  if(action==='content-approve'||action==='content-revision'){
   const content=M.contents.find(c=>c.id===element.dataset.id);
   if(!content||!canReview(content))throw Error('Konten ini harus direview oleh '+reviewFor(content)+'.');
+  // Reviewer comments and optional @PIC/@Pembuat mention are saved before
+  // moving the content to Approved or opening the revision form.
+  if(reviewDraft?.body?.trim())await saveComment(content.id,reviewDraft.body,reviewDraft.mentionId);
   if(action==='content-revision')return startModal('revision',content);
   await store.rpc('media_review_content',{p_content:content.id,p_decision:'approved',p_feedback:''});
   M.modal=null;M.editing=null;M.toast='Approved. Konten otomatis masuk Scheduled.';await refresh();return;
@@ -1278,7 +1290,14 @@ document.addEventListener('click',e=>{
   // The modal backdrop closes only on a direct backdrop click, never from
   // clicking inputs, labels, links, or blank space inside the dialog.
   if(button.classList.contains('mh-modal-shade')&&e.target!==button)return;
-  e.preventDefault();busy(()=>handleAction(button.dataset.mhAction,button));return;
+  e.preventDefault();
+  const draftPanel=['content-approve','content-revision'].includes(button.dataset.mhAction)
+   ?button.closest('.mh-review-dialog')?.querySelector('.mh-comments-panel'):null;
+  const reviewDraft=draftPanel?{
+   body:draftPanel.querySelector('.mh-comment-draft')?.value||'',
+   mentionId:draftPanel.querySelector('.mh-comment-tag')?.value||null
+  }:null;
+  busy(()=>handleAction(button.dataset.mhAction,button,reviewDraft));return;
  }
  const nav=e.target.closest('[data-mh-view]');if(nav){M.view=nav.dataset.mhView;if(M.view==='Performance Analytics'){M.userFilter='';M.platform='';M.metricContentFilter='';}M.mobileMenu=false;M.toast='';M.error='';render();return;}
  const row=e.target.closest('[data-mh-plot-row]');
