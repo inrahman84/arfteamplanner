@@ -551,15 +551,14 @@ function analytics(){
    'Grafik ini menampilkan metrik aktual konten terpilih, termasuk kedua platform apabila tersedia.':
    'Rata-rata dihitung berdasarkan jumlah konten Published yang memiliki data pengamatan; metrik Instagram dan TikTok dari konten yang sama digabung sebelum dirata-ratakan. Tidak termasuk konten tanpa data pengamatan.')+
   ' Titik menggunakan tanggal pengamatan WIB dan menyimpan riwayat.</p></section>'+
-  '<section class="mh-card">'+heading('Metrik Konten Published','Klik Tampilkan Grafik pada baris konten untuk melihat perkembangan konten tersebut. Grafik rata-rata tetap berdasarkan filter cakupan dan sekolah.')+
+  '<section class="mh-card">'+heading('Metrik Konten Published','Arahkan mouse ke baris konten, lalu klik untuk menampilkan grafiknya. Pada keyboard, tekan Enter atau Spasi. Grafik rata-rata mengikuti cakupan dan sekolah.')+
   '<div class="mh-table-wrap"><table class="mh-table"><thead><tr><th>Konten</th><th>Platform</th><th>Tanggal Isian Metrik</th><th>Views</th><th>Likes</th><th>Comments</th><th>Shares</th><th>Aksi</th></tr></thead><tbody>'+
   posts.map(p=>{const m=latestMetrics(p.id),c=M.contents.find(c=>c.id===p.content_id);
    const active=selectedContent?.id===p.content_id;
-   return '<tr class="'+(active?'mh-metric-selected-row':'')+'"><td><b>'+text(c?.title||'—')+'</b><small>'+text(contentSchool(c||{scope:'ARF'}))+'</small></td>'+
+   return '<tr class="mh-metric-click-row '+(active?'mh-metric-selected-row':'')+'" data-mh-plot-row data-id="'+text(p.content_id)+'" role="button" tabindex="0" aria-pressed="'+String(active)+'" aria-label="'+text('Tampilkan grafik metrik konten '+(c?.title||'Konten'))+'"><td><b>'+text(c?.title||'—')+'</b><small>'+text(contentSchool(c||{scope:'ARF'}))+'</small></td>'+
     '<td>'+text(p.platform)+'</td><td>'+fmt(m?.observed_at)+'</td>'+
     ['views','likes','comments','shares'].map(k=>'<td>'+text(m?.[k]??'—')+'</td>').join('')+
-    '<td><div class="mh-metric-row-actions">'+button(active?'Sedang Ditampilkan':'Tampilkan Grafik','analytics-plot-content','data-id="'+text(p.content_id)+'"')+
-    button(m?'Tambah Pengamatan':'Isi Metriks','metric-edit','data-id="'+text(p.id)+'"')+'</div></td></tr>';
+    '<td><div class="mh-metric-row-actions">'+button(m?'Tambah Pengamatan':'Isi Metriks','metric-edit','data-id="'+text(p.id)+'"')+'</div></td></tr>';
   }).join('')+(!posts.length?'<tr><td colspan="8">Belum ada konten Published pada cakupan ini.</td></tr>':'')+'</tbody></table></div></section>'+
   '<div class="mh-analytics-target-grid">'+
   analyticsTargetChart(list,'week')+analyticsTargetChart(monthlyScores(),'month')+
@@ -1063,6 +1062,13 @@ async function exportReport(format){
 function download(blob,name){const href=URL.createObjectURL(blob),link=document.createElement('a');link.href=href;link.download=name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(href),1000);}
 async function handleAction(action,element){
  if(action==='menu'){M.mobileMenu=!M.mobileMenu;render();return;}
+ if(action==='table-sort'){
+  const table=element.dataset.table,key=element.dataset.key;
+  if(!TABLE_SORT_KEYS[table]?.includes(key))throw Error('Kolom pengurutan tidak dikenal.');
+  const state=M.tableSort[table];
+  M.tableSort[table]={key,direction:state.key===key&&state.direction==='asc'?'desc':'asc'};
+  render();return;
+ }
  if(action==='dashboard-focus'){
   if(M.view!=='Dashboard')return;
   const nextScope=element.dataset.scope;
@@ -1274,7 +1280,17 @@ document.addEventListener('click',e=>{
   if(button.classList.contains('mh-modal-shade')&&e.target!==button)return;
   e.preventDefault();busy(()=>handleAction(button.dataset.mhAction,button));return;
  }
- const nav=e.target.closest('[data-mh-view]');if(nav){M.view=nav.dataset.mhView;if(M.view==='Performance Analytics'){M.userFilter='';M.platform='';M.metricContentFilter='';}M.mobileMenu=false;M.toast='';M.error='';render();}
+ const nav=e.target.closest('[data-mh-view]');if(nav){M.view=nav.dataset.mhView;if(M.view==='Performance Analytics'){M.userFilter='';M.platform='';M.metricContentFilter='';}M.mobileMenu=false;M.toast='';M.error='';render();return;}
+ const row=e.target.closest('[data-mh-plot-row]');
+ if(row&&!e.target.closest('button,a,input,select,textarea,label,[data-mh-action]')){
+  e.preventDefault();busy(()=>handleAction('analytics-plot-content',row));return;
+ }
+});
+document.addEventListener('keydown',e=>{
+ const row=e.target.closest('[data-mh-plot-row]');
+ if(row&&e.target===row&&(e.key==='Enter'||e.key===' ')){
+  e.preventDefault();busy(()=>handleAction('analytics-plot-content',row));
+ }
 });
 document.addEventListener('change',e=>{
  const n=e.target.name||e.target.dataset.mhFilter;
