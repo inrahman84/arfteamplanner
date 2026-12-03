@@ -174,6 +174,51 @@ export function mediaMetricTimeline(publications=[],metrics=[],contentId=''){
 
 
 /**
+ * Mean metric values per Published content over time for the selected scope.
+ * A dual-platform content is one content in the denominator; its observed
+ * Instagram + TikTok values are added before averaging across contents.
+ * Only contents with at least one observation by the date are counted.
+ * Per-platform history uses the last observed snapshot to avoid adding
+ * successive cumulative measurements as if they were new engagements.
+ */
+export function mediaAverageMetricTimeline(publications=[],metrics=[]){
+ const contentByPost=new Map(publications.filter(p=>p.id&&p.content_id).map(p=>[p.id,p.content_id]));
+ const observations=metrics.filter(m=>contentByPost.has(m.publication_id)&&m.observed_at)
+  .map(m=>({...m,day:mediaPeriodFor(m.observed_at).slice(0,10)}))
+  .sort((a,b)=>new Date(a.observed_at)-new Date(b.observed_at)||
+   new Date(a.updated_at||0)-new Date(b.updated_at||0));
+ const days=[...new Set(observations.map(m=>m.day))].sort();
+ const current=new Map(),rows=[];
+ let index=0;
+ for(const day of days){
+  while(index<observations.length&&observations[index].day<=day){
+   const row=observations[index++];
+   current.set(row.publication_id,row);
+  }
+  const byContent=new Map();
+  for(const [publicationId,observation] of current){
+   const contentId=contentByPost.get(publicationId);
+   if(!byContent.has(contentId))byContent.set(contentId,{views:0,likes:0,comments:0,shares:0});
+   const total=byContent.get(contentId);
+   for(const key of ['views','likes','comments','shares']){
+    const value=Number(observation[key]);
+    if(Number.isFinite(value)&&value>=0)total[key]+=value;
+   }
+  }
+  const count=byContent.size;
+  const result={day,contents:count,views:0,likes:0,comments:0,shares:0};
+  for(const total of byContent.values()){
+   for(const key of ['views','likes','comments','shares'])result[key]+=total[key];
+  }
+  for(const key of ['views','likes','comments','shares'])result[key]=count?
+   Math.round(result[key]/count*100)/100:0;
+  rows.push(result);
+ }
+ return rows;
+}
+
+
+/**
  * Calculate Verified post output for an inclusive local WIB calendar-date range.
  * Targets are pro-rated by each overlapping day's 1/7 share of that week's
  * effective quota, rounded UP to a whole published post per platform.
