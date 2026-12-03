@@ -272,6 +272,28 @@ export function mediaDateRangeScore(schoolId,startDate,endDate,publications=[],t
  return result;
 }
 
+/**
+ * Stable, numeric-aware sorting for Media Hub tables.
+ * Resolve sort values from the view-specific field map so display labels,
+ * dates, statuses, and missing values are compared consistently.
+ */
+export function mediaSortRows(rows=[],key='',direction='asc',getters={}){
+ if(!['asc','desc'].includes(direction))throw Error('Invalid sort direction.');
+ if(typeof getters[key]!=='function')throw Error('Invalid sort column.');
+ const collator=new Intl.Collator('id-ID',{numeric:true,sensitivity:'base'});
+ return rows.map((item,index)=>({item,index})).sort((left,right)=>{
+  const a=getters[key](left.item),b=getters[key](right.item);
+  const absent=v=>v===undefined||v===null||v==='';
+  if(absent(a)||absent(b)){
+   if(absent(a)&&absent(b))return left.index-right.index;
+   return absent(a)?1:-1;
+  }
+  const cmp=typeof a==='number'&&typeof b==='number'
+   ?a-b:collator.compare(String(a),String(b));
+  return cmp?(direction==='asc'?cmp:-cmp):left.index-right.index;
+ }).map(x=>x.item);
+}
+
 // Users eligible for the Content Workspace/Calendar/Table, Published Content
 // and Analytics filter. Membership is the source of each user's ARF versus
 // school affiliation; the content they happened to edit does not change it.
