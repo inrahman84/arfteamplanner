@@ -3,7 +3,7 @@ import {store,isConnected} from './store.js';
 import {safe,validAttachment} from './core.js';
 import {createMediaPerformanceXlsx} from './media-export.js';
 import {loadJsPDF} from './pdf-report.js';
-import {mediaWeekStart,mediaWeeklyScore,mediaMonthlyScore,mediaMonthMondays,mediaPeriodFor,mediaRoleLabel,mediaStatuses,mediaUsersForScope,mediaArfContributorScores,mediaContentStatusCounts,mediaPicsForScope,mediaBuildPublicationProofs,mediaMetricTimeline,mediaDateRangeScore,mediaAverageMetricTimeline} from './media-utils.js';
+import {mediaWeekStart,mediaWeeklyScore,mediaMonthlyScore,mediaMonthMondays,mediaPeriodFor,mediaRoleLabel,mediaStatuses,mediaUsersForScope,mediaArfContributorScores,mediaContentStatusCounts,mediaPicsForScope,mediaBuildPublicationProofs,mediaMetricTimeline,mediaDateRangeScore,mediaAverageMetricTimeline,mediaSortRows} from './media-utils.js';
 
 const root=document.getElementById('media-root');
 const PLATFORM=['Instagram','TikTok'];
@@ -33,7 +33,7 @@ function notificationCenter(){
 
 const MENU=['Dashboard','Content Workspace','Content Calendar','Content Table','Published Content','Review & Feedback','Performance Analytics','Administration','User & Role Management','Archive'];
 const statusOptions=['Planned','In Production','In Review','Revision','Approved','Scheduled','Published'];
-const M={comments:[],notifications:[],notificationOpen:false,view:'Dashboard',member:null,profile:null,schools:[],accounts:[],targets:[],categories:[],contents:[],publications:[],metrics:[],reviews:[],members:[],people:[],school:'',platform:'',week:mediaWeekStart(),month:mediaPeriodFor(new Date()).slice(0,7),monthlyMode:'month',rangeFrom:mediaPeriodFor(new Date()).slice(0,7)+'-01',rangeTo:mediaPeriodFor(new Date()).slice(0,10),scope:'ALL',userFilter:'',metricContentFilter:'',modal:null,editing:null,busy:false,error:'',toast:'',mobileMenu:false};
+const M={comments:[],notifications:[],notificationOpen:false,view:'Dashboard',member:null,profile:null,schools:[],accounts:[],targets:[],categories:[],contents:[],publications:[],metrics:[],reviews:[],members:[],people:[],school:'',platform:'',week:mediaWeekStart(),month:mediaPeriodFor(new Date()).slice(0,7),monthlyMode:'month',rangeFrom:mediaPeriodFor(new Date()).slice(0,7)+'-01',rangeTo:mediaPeriodFor(new Date()).slice(0,10),scope:'ALL',userFilter:'',metricContentFilter:'',tableSort:{content:{key:'planned_at',direction:'desc'},published:{key:'actual_at',direction:'desc'}},modal:null,editing:null,busy:false,error:'',toast:'',mobileMenu:false};
 const central=()=>['ARF_MANAGER','ARF_MEDIA_COORDINATOR'].includes(M.member?.role);
 const manager=()=>M.member?.role==='ARF_MANAGER';
 const userSchool=()=>M.member?.role==='SCHOOL_MEDIA_COORDINATOR'?M.member.school_id:null;
@@ -350,13 +350,62 @@ function archiveView(){
   }).join('')+(!archived.length?'<tr><td colspan="6">Belum ada konten di Archive untuk filter ini.</td></tr>':'')+
   '</tbody></table></div></section>';
 }
+const TABLE_SORT_KEYS={
+ content:['title','school','platform','category','pic','status','planned_at'],
+ published:['title','school','platform','actual_at','public_url','verification_status','rejection_reason']
+};
+function sortTableHeader(label,table,key){
+ const state=M.tableSort[table],active=state.key===key;
+ const direction=active?state.direction:null;
+ const aria=direction==='asc'?'ascending':direction==='desc'?'descending':'none';
+ const icon=direction==='asc'?'↑':direction==='desc'?'↓':'↕';
+ return '<th aria-sort="'+aria+'"><button type="button" class="mh-sort-header" data-mh-action="table-sort" data-table="'+table+'" data-key="'+key+'" aria-label="'+text('Urutkan '+label+(active?' '+(direction==='asc'?'menaik':'menurun'):'') )+'">'+text(label)+' <span aria-hidden="true" class="mh-sort-icon">'+icon+'</span></button></th>';
+}
+function mobileSortControls(table,columns){
+ const selected=M.tableSort[table];
+ return '<div class="mh-mobile-sort-controls">'+
+  select('Urutkan menurut','sort_key_'+table,
+   columns.map(([label,key])=>'<option value="'+key+'" '+(selected.key===key?'selected':'')+'>'+text(label)+'</option>').join(''))+
+  select('Arah','sort_dir_'+table,
+   '<option value="asc" '+(selected.direction==='asc'?'selected':'')+'>A–Z / Terlama</option>'+
+   '<option value="desc" '+(selected.direction==='desc'?'selected':'')+'>Z–A / Terbaru</option>')+
+  '</div>';
+}
+function sortedContentRows(rows){
+ const state=M.tableSort.content;
+ const getters={
+  title:c=>c.title||'',school:c=>contentSchool(c),platform:c=>platformLabels(c),
+  category:c=>M.categories.find(x=>x.id===c.category_id)?.name||'',
+  pic:c=>personBy(c.assigned_to),status:c=>statusOptions.indexOf(c.status),
+  planned_at:c=>c.planned_at?new Date(c.planned_at).getTime():null
+ };
+ return mediaSortRows(rows,state.key,state.direction,getters);
+}
+function sortedPublicationRows(rows){
+ const state=M.tableSort.published;
+ const getters={
+  title:p=>M.contents.find(c=>c.id===p.content_id)?.title||'',
+  school:p=>schoolName(p.school_id),platform:p=>p.platform||'',
+  actual_at:p=>p.actual_at?new Date(p.actual_at).getTime():null,
+  public_url:p=>p.public_url||'',verification_status:p=>p.verification_status||'',
+  rejection_reason:p=>p.rejection_reason||''
+ };
+ return mediaSortRows(rows,state.key,state.direction,getters);
+}
 function contentTable(){
- const content=eligibleContents().filter(c=>!M.platform||c.status!=='Published'||M.publications.some(p=>p.content_id===c.id&&p.platform===M.platform));
- return heading('Content Table','Daftar lengkap konten dan proses produksi.',contentAction())+
- '<section class="mh-card"><div class="mh-table-wrap"><table class="mh-table"><thead><tr><th>Konten</th><th>Sekolah</th><th>Platform</th><th>Kategori</th><th>PIC</th><th>Status</th><th>Jadwal</th><th>Aksi</th></tr></thead><tbody>'+
+ const content=sortedContentRows(eligibleContents().filter(c=>!M.platform||c.status!=='Published'||M.publications.some(p=>p.content_id===c.id&&p.platform===M.platform)));
+ const columns=[
+  ['Konten','title'],['Sekolah','school'],['Platform','platform'],
+  ['Kategori','category'],['PIC','pic'],['Status','status'],['Jadwal','planned_at']
+ ];
+ return heading('Content Table','Daftar lengkap konten dan proses produksi. Klik judul kolom untuk mengurutkan data.',contentAction())+
+ '<section class="mh-card">'+mobileSortControls('content',columns)+
+ '<div class="mh-table-wrap"><table class="mh-table mh-sortable-table"><thead><tr>'+
+ columns.map(([label,key])=>sortTableHeader(label,'content',key)).join('')+'<th>Aksi</th></tr></thead><tbody>'+
  content.map(c=>'<tr><td><b>'+text(c.title)+'</b></td><td>'+text(contentSchool(c))+'</td><td>'+text(platformLabels(c))+'</td><td>'+text(M.categories.find(x=>x.id===c.category_id)?.name||'—')+'</td><td>'+text(personBy(c.assigned_to))+'</td><td>'+text(c.status)+'</td><td>'+fmt(c.planned_at)+'</td><td>'+button('Detail','content-edit','data-id="'+text(c.id)+'"')+'</td></tr>').join('')+
  (!content.length?'<tr><td colspan="8">Belum ada konten.</td></tr>':'')+'</tbody></table></div></section>';
 }
+
 function calendar(){
  const [year,month]=M.month.split('-').map(Number),start=new Date(Date.UTC(year,month-1,1)),weekday=(start.getUTCDay()+6)%7,days=new Date(Date.UTC(year,month,0)).getUTCDate();
  const cells=Array.from({length:Math.ceil((weekday+days)/7)*7},(_,i)=>{
@@ -368,11 +417,20 @@ function calendar(){
  '<div class="mh-cal-actions"><label>Periode <input type="month" data-mh-filter="month" value="'+text(M.month)+'"></label></div><section class="mh-card"><div class="mh-cal-week">'+['Sen','Sel','Rab','Kam','Jum','Sab','Min'].map(d=>'<strong>'+d+'</strong>').join('')+'</div><div class="mh-cal">'+cells+'</div></section>';
 }
 function publications(){
- const data=publishedRecords();return heading('Published Content','Bukti publikasi per platform. Status Pending belum masuk skor resmi.',button('+ Submit Publication','publication-new'))+
- '<section class="mh-card"><div class="mh-table-wrap"><table class="mh-table"><thead><tr><th>Konten</th><th>Sekolah</th><th>Platform</th><th>Terbit WIB</th><th>Bukti Publikasi</th><th>Verifikasi</th><th>Keterangan</th><th>Aksi</th></tr></thead><tbody>'+
+ const data=sortedPublicationRows(publishedRecords());
+ const columns=[
+  ['Konten','title'],['Sekolah','school'],['Platform','platform'],
+  ['Terbit WIB','actual_at'],['Bukti Publikasi','public_url'],
+  ['Verifikasi','verification_status'],['Keterangan','rejection_reason']
+ ];
+ return heading('Published Content','Bukti publikasi per platform. Status Pending belum masuk skor resmi. Klik judul kolom untuk mengurutkan data.',button('+ Submit Publication','publication-new'))+
+ '<section class="mh-card">'+mobileSortControls('published',columns)+
+ '<div class="mh-table-wrap"><table class="mh-table mh-sortable-table"><thead><tr>'+
+ columns.map(([label,key])=>sortTableHeader(label,'published',key)).join('')+'<th>Aksi</th></tr></thead><tbody>'+
  data.map(p=>'<tr><td>'+text(M.contents.find(c=>c.id===p.content_id)?.title||'—')+'</td><td>'+text(schoolName(p.school_id))+'</td><td>'+text(p.platform)+'</td><td>'+fmt(p.actual_at)+'</td><td>'+textLink(p.public_url,'Buka Post')+'</td><td><span class="mh-status '+text(p.verification_status)+'">'+text(p.verification_status)+'</span></td><td>'+text(p.rejection_reason||'—')+'</td><td>'+(['draft','rejected'].includes(p.verification_status)?button('Perbaiki','publication-edit','data-id="'+text(p.id)+'"'):(p.verification_status==='verified'&&manager()?button('Withdraw','publication-withdraw','data-id="'+text(p.id)+'"'):'—'))+'</td></tr>').join('')+
  (!data.length?'<tr><td colspan="8">Belum ada publikasi.</td></tr>':'')+'</tbody></table></div></section>';
 }
+
 function review(){
  const pubs=filteredPublications().filter(p=>p.verification_status==='pending');
  const pending=eligibleContents().filter(c=>c.status==='In Review');
@@ -505,15 +563,14 @@ function analytics(){
    'Grafik ini menampilkan metrik aktual konten terpilih, termasuk kedua platform apabila tersedia.':
    'Rata-rata dihitung berdasarkan jumlah konten Published yang memiliki data pengamatan; metrik Instagram dan TikTok dari konten yang sama digabung sebelum dirata-ratakan. Tidak termasuk konten tanpa data pengamatan.')+
   ' Titik menggunakan tanggal pengamatan WIB dan menyimpan riwayat.</p></section>'+
-  '<section class="mh-card">'+heading('Metrik Konten Published','Klik Tampilkan Grafik pada baris konten untuk melihat perkembangan konten tersebut. Grafik rata-rata tetap berdasarkan filter cakupan dan sekolah.')+
+  '<section class="mh-card">'+heading('Metrik Konten Published','Arahkan mouse ke baris konten, lalu klik untuk menampilkan grafiknya. Pada keyboard, tekan Enter atau Spasi. Grafik rata-rata mengikuti cakupan dan sekolah.')+
   '<div class="mh-table-wrap"><table class="mh-table"><thead><tr><th>Konten</th><th>Platform</th><th>Tanggal Isian Metrik</th><th>Views</th><th>Likes</th><th>Comments</th><th>Shares</th><th>Aksi</th></tr></thead><tbody>'+
   posts.map(p=>{const m=latestMetrics(p.id),c=M.contents.find(c=>c.id===p.content_id);
    const active=selectedContent?.id===p.content_id;
-   return '<tr class="'+(active?'mh-metric-selected-row':'')+'"><td><b>'+text(c?.title||'—')+'</b><small>'+text(contentSchool(c||{scope:'ARF'}))+'</small></td>'+
+   return '<tr class="mh-metric-click-row '+(active?'mh-metric-selected-row':'')+'" data-mh-plot-row data-id="'+text(p.content_id)+'" role="button" tabindex="0" aria-pressed="'+String(active)+'" aria-label="'+text('Tampilkan grafik metrik konten '+(c?.title||'Konten'))+'"><td><b>'+text(c?.title||'—')+'</b><small>'+text(contentSchool(c||{scope:'ARF'}))+'</small></td>'+
     '<td>'+text(p.platform)+'</td><td>'+fmt(m?.observed_at)+'</td>'+
     ['views','likes','comments','shares'].map(k=>'<td>'+text(m?.[k]??'—')+'</td>').join('')+
-    '<td><div class="mh-metric-row-actions">'+button(active?'Sedang Ditampilkan':'Tampilkan Grafik','analytics-plot-content','data-id="'+text(p.content_id)+'"')+
-    button(m?'Tambah Pengamatan':'Isi Metriks','metric-edit','data-id="'+text(p.id)+'"')+'</div></td></tr>';
+    '<td><div class="mh-metric-row-actions">'+button(m?'Tambah Pengamatan':'Isi Metriks','metric-edit','data-id="'+text(p.id)+'"')+'</div></td></tr>';
   }).join('')+(!posts.length?'<tr><td colspan="8">Belum ada konten Published pada cakupan ini.</td></tr>':'')+'</tbody></table></div></section>'+
   '<div class="mh-analytics-target-grid">'+
   analyticsTargetChart(list,'week')+analyticsTargetChart(monthlyScores(),'month')+
@@ -569,18 +626,29 @@ const commentPersonName=(id,content)=>M.people.find(p=>p.id===id)?.full_name||
  (id===content?.created_by?'Pembuat Konten':id===content?.assigned_to?'PIC Konten':personBy(id));
 function contentCommentsPanel(content){
  const rows=content.id?M.comments.filter(comment=>comment.content_id===content.id):[];
+ const mentionIds=[...new Set([content.assigned_to,content.created_by||store.user?.id].filter(Boolean))];
+ const mentionOptions='<option value="">Tanpa tag</option>'+mentionIds.map(id=>
+  '<option value="'+text(id)+'">'+
+  text((id===content.assigned_to?'PIC':'Pembuat')+' · '+commentPersonName(id,content))+
+  '</option>').join('');
  const commentRows=rows.map(comment=>'<article class="mh-comment"><div class="mh-comment-meta"><strong>'+text(commentPersonName(comment.author_id,content))+'</strong><small>'+fmt(comment.created_at)+'</small></div>'+
  (comment.mention_user_id?'<span class="mh-comment-mention">@'+text(commentPersonName(comment.mention_user_id,content))+'</span>':'')+
  '<p>'+text(comment.body)+'</p></article>').join('');
  return '<aside class="mh-comments-panel" aria-label="Komentar konten"><div class="mh-comments-head"><h3>Komentar & Diskusi</h3><small>'+(content.id?rows.length+' komentar':'Konten baru')+'</small></div>'+
  '<div class="mh-comment-list">'+(rows.length?commentRows:'<p class="mh-note">Belum ada komentar pada konten ini.</p>')+'</div>'+
- '<div class="mh-comment-composer"><label for="mh-comment-text">Tulis komentar</label><textarea id="mh-comment-text" class="mh-comment-draft" rows="3" maxlength="2000" placeholder="Pesan, pertanyaan, atau catatan untuk PIC..."></textarea>'+
- '<label for="mh-comment-mention">Tag Pembuat / PIC</label><select id="mh-comment-mention" class="mh-comment-tag"><option value="">Tanpa tag</option></select>'+
+ '<div class="mh-comment-composer"><label for="mh-comment-text">Tulis komentar</label><textarea id="mh-comment-text" class="mh-comment-draft" rows="3" maxlength="2000" placeholder="Catatan review, arahan persetujuan, atau revisi untuk PIC..."></textarea>'+
+ '<label for="mh-comment-mention">Tag Pembuat / PIC</label><select id="mh-comment-mention" class="mh-comment-tag">'+mentionOptions+'</select>'+
  (content.id?button('Kirim Komentar','comment-send'):'<p class="mh-note">Komentar akan dikirim setelah Anda menyimpan konten baru.</p>')+
  '</div></aside>';
 }
 async function saveComment(contentId,body,mentionUserId){
  const value=(body||'').trim();
+ const content=M.contents.find(c=>c.id===contentId);
+ if(content?.archived_at)throw Error('Konten arsip tidak dapat dikomentari.');
+ // New content can receive its first comment directly after POST, before
+ // the in-memory contents cache refreshes. Server-side RLS validates mentions.
+ if(content&&mentionUserId&&![content.assigned_to,content.created_by].includes(mentionUserId))
+  throw Error('Tag hanya dapat diberikan kepada PIC atau pembuat konten.');
  if(!value)return;
  if(value.length>2000)throw Error('Komentar maksimal 2000 karakter.');
  await store.rest('media_content_comments','POST','',{content_id:contentId,author_id:store.user.id,
@@ -597,7 +665,7 @@ function reviewPreviewModal(c){
  ];
  const history=M.reviews.filter(r=>r.content_id===c.id).slice(0,5);
  return '<div class="mh-modal-shade" data-mh-action="close-modal"><div class="mh-dialog mh-content-dialog mh-review-dialog" role="dialog" aria-modal="true" aria-label="Pratinjau Konten">'+
-  '<div class="mh-dialog-head"><div><h2>Review Konten: '+text(c.title)+'</h2><small>Periksa brief, caption dan bukti sebelum memutuskan.</small></div>'+
+  '<div class="mh-dialog-head"><div><h2>Review Konten: '+text(c.title)+'</h2><small>Periksa konten, diskusikan dengan PIC melalui komentar, lalu pilih persetujuan atau revisi.</small></div>'+
   '<button type="button" data-mh-action="close-modal" aria-label="Tutup">✕</button></div>'+
   '<div class="mh-dialog-grid"><section class="mh-review-details">'+
   '<div class="mh-review-details-grid">'+fields.map(([label,value])=>
@@ -1015,8 +1083,15 @@ async function exportReport(format){
  }
 }
 function download(blob,name){const href=URL.createObjectURL(blob),link=document.createElement('a');link.href=href;link.download=name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(href),1000);}
-async function handleAction(action,element){
+async function handleAction(action,element,reviewDraft=null){
  if(action==='menu'){M.mobileMenu=!M.mobileMenu;render();return;}
+ if(action==='table-sort'){
+  const table=element.dataset.table,key=element.dataset.key;
+  if(!TABLE_SORT_KEYS[table]?.includes(key))throw Error('Kolom pengurutan tidak dikenal.');
+  const state=M.tableSort[table];
+  M.tableSort[table]={key,direction:state.key===key&&state.direction==='asc'?'desc':'asc'};
+  render();return;
+ }
  if(action==='dashboard-focus'){
   if(M.view!=='Dashboard')return;
   const nextScope=element.dataset.scope;
@@ -1152,6 +1227,9 @@ async function handleAction(action,element){
  if(action==='content-approve'||action==='content-revision'){
   const content=M.contents.find(c=>c.id===element.dataset.id);
   if(!content||!canReview(content))throw Error('Konten ini harus direview oleh '+reviewFor(content)+'.');
+  // Reviewer comments and optional @PIC/@Pembuat mention are saved before
+  // moving the content to Approved or opening the revision form.
+  if(reviewDraft?.body?.trim())await saveComment(content.id,reviewDraft.body,reviewDraft.mentionId);
   if(action==='content-revision')return startModal('revision',content);
   await store.rpc('media_review_content',{p_content:content.id,p_decision:'approved',p_feedback:''});
   M.modal=null;M.editing=null;M.toast='Approved. Konten otomatis masuk Scheduled.';await refresh();return;
@@ -1226,12 +1304,39 @@ document.addEventListener('click',e=>{
   // The modal backdrop closes only on a direct backdrop click, never from
   // clicking inputs, labels, links, or blank space inside the dialog.
   if(button.classList.contains('mh-modal-shade')&&e.target!==button)return;
-  e.preventDefault();busy(()=>handleAction(button.dataset.mhAction,button));return;
+  e.preventDefault();
+  const draftPanel=['content-approve','content-revision'].includes(button.dataset.mhAction)
+   ?button.closest('.mh-review-dialog')?.querySelector('.mh-comments-panel'):null;
+  const reviewDraft=draftPanel?{
+   body:draftPanel.querySelector('.mh-comment-draft')?.value||'',
+   mentionId:draftPanel.querySelector('.mh-comment-tag')?.value||null
+  }:null;
+  busy(()=>handleAction(button.dataset.mhAction,button,reviewDraft));return;
  }
- const nav=e.target.closest('[data-mh-view]');if(nav){M.view=nav.dataset.mhView;if(M.view==='Performance Analytics'){M.userFilter='';M.platform='';M.metricContentFilter='';}M.mobileMenu=false;M.toast='';M.error='';render();}
+ const nav=e.target.closest('[data-mh-view]');if(nav){M.view=nav.dataset.mhView;if(M.view==='Performance Analytics'){M.userFilter='';M.platform='';M.metricContentFilter='';}M.mobileMenu=false;M.toast='';M.error='';render();return;}
+ const row=e.target.closest('[data-mh-plot-row]');
+ if(row&&!e.target.closest('button,a,input,select,textarea,label,[data-mh-action]')){
+  e.preventDefault();busy(()=>handleAction('analytics-plot-content',row));return;
+ }
+});
+document.addEventListener('keydown',e=>{
+ const row=e.target.closest('[data-mh-plot-row]');
+ if(row&&e.target===row&&(e.key==='Enter'||e.key===' ')){
+  e.preventDefault();busy(()=>handleAction('analytics-plot-content',row));
+ }
 });
 document.addEventListener('change',e=>{
  const n=e.target.name||e.target.dataset.mhFilter;
+ if(n&&(/^(sort_key_|sort_dir_)/).test(n)){
+  const [kind,table]=n.startsWith('sort_key_')?['key',n.slice('sort_key_'.length)]:['direction',n.slice('sort_dir_'.length)];
+  if(TABLE_SORT_KEYS[table]){
+   const value=e.target.value;
+   if(kind==='key'&&TABLE_SORT_KEYS[table].includes(value))M.tableSort[table]={...M.tableSort[table],key:value};
+   if(kind==='direction'&&['asc','desc'].includes(value))M.tableSort[table]={...M.tableSort[table],direction:value};
+   render();
+  }
+  return;
+ }
  if(n==='filter_school'){M.school=e.target.value;M.userFilter='';M.metricContentFilter='';render();}
  if(n==='filter_scope'){
   M.scope=e.target.value;
