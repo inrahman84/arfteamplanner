@@ -76,7 +76,7 @@ test('Metric trend holds last measurement per published post and does not duplic
 test('Metric history migration is additive and chart reads all observations',()=>{
  assert.match(migration,/DROP CONSTRAINT IF EXISTS media_metrics_publication_id_key/);
  assert.match(migration,/CREATE INDEX IF NOT EXISTS media_metrics_post_observed_idx/);
- assert.ok(app.includes("mediaMetricTimeline(filtered,M.metrics)"));
+ assert.ok(app.includes("mediaMetricTimeline(posts.filter(p=>p.content_id===selectedContent.id),M.metrics)"));
  assert.ok(app.includes("action==='analytics-plot-content'"));
  assert.ok(app.includes("mediaAverageMetricTimeline(posts,M.metrics)"));
  assert.ok(!app.includes("if(n==='metric_content')"));
