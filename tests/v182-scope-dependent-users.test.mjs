@@ -67,8 +67,8 @@ test('All five requested content views share the same scoped options and depende
  assert.ok(source.includes("mediaPicsForScope(M.people,M.contents"));
  assert.ok(source.includes("mediaUsersForScope(M.people,M.members,M.contents"),'Other content pages retain creator/PIC filtering');
  assert.match(source,/const availableUsers=isContent\?scopedFilterUsers\(\):\[\];/);
- assert.match(source,/if\(n==='filter_school'\)\{M\.school=e\.target\.value;M\.userFilter='';render\(\);\}/);
- assert.match(source,/if\(n==='filter_scope'\)\{[\s\S]{0,310}M\.school='';M\.userFilter='';render\(\);/);
+ assert.ok(source.includes("if(n==='filter_school'){M.school=e.target.value;M.userFilter='';M.metricContentFilter='';render();}"));
+ assert.ok(source.includes("M.school='';M.userFilter='';M.metricContentFilter='';render();"));
  assert.match(source,/if\(contentFiltered\(\)&&M\.userFilter&&!scopedFilterUsers\(\)\.some\(p=>p\.id===M\.userFilter\)\)/);
  assert.ok(source.includes('options(M.schools,M.school,'));
  assert.ok(source.includes("if(contentFiltered()&&M.scope==='ARF'&&c.scope!=='ARF')"));
