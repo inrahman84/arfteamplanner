@@ -655,3 +655,40 @@
 .password-visibility input{width:100%;padding-right:90px}
 .password-visibility-button{position:absolute;right:8px;top:50%;transform:translateY(-50%);border:0;background:transparent;color:#0a6044;font-size:12px;font-weight:700;padding:7px;cursor:pointer}
 .password-visibility-button:focus-visible{outline:2px solid #009b4c;outline-offset:2px;border-radius:4px}
+
+/* Calendar V2: dense work items become milestone markers, never 14 chips. */
+.calendar-shell{max-width:100%;overflow-x:clip}
+.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-auto-rows:minmax(110px,auto)}
+.calendar-grid .cal-cell{height:124px;min-height:0;max-width:100%;min-width:0;overflow:hidden;padding:8px;background:#fff;border:1px solid #edf0eb;cursor:pointer}
+.calendar-grid .cal-cell.other{background:#f8faf8;color:#a1ada3}
+.calendar-grid .cal-cell.today{background:#f0f9f1;box-shadow:inset 0 0 0 2px #009b4c}
+.cal-date{display:flex;align-items:center;justify-content:space-between;gap:5px;margin-bottom:7px}
+.cal-date>span{font-size:12px;font-weight:800}
+.cal-date small{font-size:9px;color:#758e7b;font-weight:600;white-space:nowrap}
+.cal-cell .cal-item{display:block;width:100%;max-width:100%;padding:6px 7px;margin:5px 0;white-space:nowrap;text-align:left;overflow:hidden;text-overflow:ellipsis;font-size:10px;line-height:1.25;border-radius:5px;color:#154b32;background:#e5f2e9;border:1px solid #d5e8db}
+.cal-cell .cal-item:hover{background:#d0ebd8}
+.cal-milestone{display:inline-block;font-weight:900;font-size:9px;color:#0f7646;margin-right:3px}
+.cal-more{display:block;width:100%;border:0;background:transparent;color:#4e7f5d;font-size:10px;text-align:left;cursor:pointer;padding:3px}
+.cal-more:hover{text-decoration:underline}
+.cal-cell:focus-within{outline:1px solid #009b4c;outline-offset:-1px}
+.calendar-agenda-list{display:flex;flex-direction:column;gap:9px;max-height:55vh;overflow-y:auto}
+.calendar-agenda-item{display:flex;flex-direction:column;text-align:left;gap:5px;border:1px solid #e0eadf;background:#f9fcfa;border-radius:9px;padding:12px;cursor:pointer;color:#0e3b2b}
+.calendar-agenda-item:hover{background:#eaf7ef}
+.calendar-agenda-item small{font-size:11px;color:#698775}
+.year-grid{grid-auto-rows:30px}
+.year-grid .cal-cell{height:30px;min-height:30px;padding:2px}
+.year-grid .cal-date{margin:0}
+@media(max-width:980px){.calendar-grid .cal-cell{height:110px;padding:6px}.cal-date small{display:none}.cal-cell .cal-item{font-size:9px;padding:4px}.cal-milestone{display:none}}
+@media(max-width:600px){.calendar-grid{grid-auto-rows:74px}.calendar-grid .cal-cell{height:74px;padding:3px}.cal-date>span{font-size:10px}.cal-cell .cal-item{font-size:8px;padding:3px;margin:3px 0}.cal-cell .cal-item:nth-of-type(2){display:none}.cal-more{font-size:8px;padding:1px}.cal-weekday{font-size:9px;padding:6px 1px}.calendar-controls{gap:5px}.calendar-controls .btn{padding:6px 8px;font-size:11px}}
+/* Role access manager: accessible checkbox grids, no horizontal overflow. */
+.role-access-manager{margin-top:20px}
+.role-access-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr));gap:12px;margin-top:14px}
+.role-access-card{display:flex;flex-direction:column;gap:11px;padding:16px;border:1px solid #dfe9df;border-radius:12px;background:#fafffa;min-width:0}
+.role-access-card h4{font-size:14px;color:#073b2d}
+.role-access-card>strong{font-size:11px;color:#446c51}
+.role-checkbox-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;min-width:0}
+.role-permission-check{display:flex;align-items:center;gap:6px;min-width:0;overflow-wrap:anywhere;font-size:11px;cursor:pointer}
+.role-permission-check input{flex:0 0 auto;width:15px;height:15px;accent-color:#009b4c}
+.role-access-card>.btn{align-self:flex-start;margin-top:auto}
+.member-remove{margin-top:12px;width:100%;white-space:normal;font-size:11px}
+@media(max-width:500px){.role-checkbox-list{grid-template-columns:1fr}}
