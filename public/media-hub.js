@@ -3,6 +3,7 @@ import {store,isConnected} from './store.js';
 import {safe,validAttachment} from './core.js';
 import {createMediaPerformanceXlsx} from './media-export.js';
 import {loadJsPDF} from './pdf-report.js';
+import {moduleChoices} from './module-navigation.js';
 import {mediaWeekStart,mediaWeeklyScore,mediaMonthlyScore,mediaMonthMondays,mediaPeriodFor,mediaRoleLabel,mediaStatuses,mediaUsersForScope,mediaArfContributorScores,mediaContentStatusCounts,mediaPicsForScope,mediaBuildPublicationProofs,mediaMetricTimeline,mediaDateRangeScore,mediaAverageMetricTimeline,mediaSortRows} from './media-utils.js';
 
 const root=document.getElementById('media-root');
@@ -33,7 +34,7 @@ function notificationCenter(){
 
 const MENU=['Dashboard','Content Workspace','Content Calendar','Content Table','Published Content','Review & Feedback','Performance Analytics','Administration','User & Role Management','Archive'];
 const statusOptions=['Planned','In Production','In Review','Revision','Approved','Scheduled','Published'];
-const M={comments:[],notifications:[],notificationOpen:false,view:'Dashboard',member:null,profile:null,schools:[],accounts:[],targets:[],categories:[],contents:[],publications:[],metrics:[],reviews:[],members:[],people:[],school:'',platform:'',week:mediaWeekStart(),month:mediaPeriodFor(new Date()).slice(0,7),monthlyMode:'month',rangeFrom:mediaPeriodFor(new Date()).slice(0,7)+'-01',rangeTo:mediaPeriodFor(new Date()).slice(0,10),scope:'ALL',userFilter:'',metricContentFilter:'',tableSort:{content:{key:'planned_at',direction:'desc'},published:{key:'actual_at',direction:'desc'}},modal:null,editing:null,busy:false,error:'',toast:'',mobileMenu:false};
+const M={comments:[],notifications:[],notificationOpen:false,availableModules:['media'],view:'Dashboard',member:null,profile:null,schools:[],accounts:[],targets:[],categories:[],contents:[],publications:[],metrics:[],reviews:[],members:[],people:[],school:'',platform:'',week:mediaWeekStart(),month:mediaPeriodFor(new Date()).slice(0,7),monthlyMode:'month',rangeFrom:mediaPeriodFor(new Date()).slice(0,7)+'-01',rangeTo:mediaPeriodFor(new Date()).slice(0,10),scope:'ALL',userFilter:'',metricContentFilter:'',tableSort:{content:{key:'planned_at',direction:'desc'},published:{key:'actual_at',direction:'desc'}},modal:null,editing:null,busy:false,error:'',toast:'',mobileMenu:false};
 const central=()=>['ARF_MANAGER','ARF_MEDIA_COORDINATOR'].includes(M.member?.role);
 const manager=()=>M.member?.role==='ARF_MANAGER';
 const userSchool=()=>M.member?.role==='SCHOOL_MEDIA_COORDINATOR'?M.member.school_id:null;
@@ -88,6 +89,13 @@ async function refresh(){
  if(!central())M.people=[{id:store.user.id,full_name:M.profile?.full_name||'My Account'}];
  if(!central())M.school=M.member.school_id;
  else if(M.school&&!M.schools.some(s=>s.id===M.school))M.school='';
+ // Route availability is checked from the real memberships, not from a
+ // generic Planner role. Never expose Petty Cash without an active grant.
+ let memberships=[],pettyGrants=[];
+ try{memberships=await store.rest('workspace_members','GET','?select=workspace_id,role&user_id=eq.'+escapeId(id)+'&limit=100');}catch(error){console.warn('Planner entitlement:',error?.message);}
+ try{pettyGrants=await store.rest('pc_access','GET','?select=workspace_id,enabled&user_id=eq.'+escapeId(id)+'&enabled=eq.true&limit=100');}catch(error){console.warn('Petty Cash entitlement:',error?.message);}
+ M.availableModules=['media',...(memberships.length?['planner']:[]),
+  ...(pettyGrants.length||memberships.some(m=>['super_admin','admin'].includes(m.role))?['petty_cash']:[])];
  render();
 }
 const contentSchool=c=>c.scope==='ARF'?'ARF':schoolName(c.school_id);
@@ -160,7 +168,10 @@ const monthlyScores=()=>{
 };
 function shell(){
  const links=MENU.filter(n=>central()||!['Administration','User & Role Management'].includes(n)).map(label=>'<button type="button" class="mh-nav-link '+(label===M.view?'active':'')+'" data-mh-view="'+text(label)+'">'+mediaIcon(label)+'<span>'+text(label)+'</span></button>').join('');
- return '<div class="mh-shell"><aside class="mh-sidebar '+(M.mobileMenu?'show':'')+'"><div class="mh-brand"><span class="mh-mark">ARF</span><div>ARF <strong>Media Hub</strong><small>ONE FOUNDATION · ONE STANDARD</small></div></div><div class="mh-section-label">MODULES</div><a class="mh-module-link" href="/">▦ &nbsp; Workflow Planner</a><div class="mh-module-selected">◉ &nbsp; ARF Media Hub</div><div class="mh-section-label">MEDIA MANAGEMENT</div>'+links+'<div class="mh-side-foot"><span>'+text(M.profile?.full_name||'')+'</span><small>'+text(mediaRoleLabel(M.member?.role))+'</small><button type="button" class="mh-btn-outline" data-mh-action="logout">Sign out</button></div></aside><div class="mh-main"><header class="mh-top"><button class="mh-mobile-trigger" data-mh-action="menu">☰</button><div><span class="mh-overline">ARF MEDIA MANAGEMENT</span><h1>'+text(M.view)+'</h1></div><div class="mh-top-actions">'+notificationCenter()+'<a class="mh-top-module" href="/">Workflow Planner</a></div></header><div class="mh-body">'+(M.error?'<div class="mh-alert">'+text(M.error)+'</div>':'')+(M.toast?'<div class="mh-success">'+text(M.toast)+'</div>':'')+filters()+view()+'</div></div></div>'+modal();
+ return '<div class="mh-shell"><aside class="mh-sidebar '+(M.mobileMenu?'show':'')+'"><div class="mh-brand"><span class="mh-mark">ARF</span><div>ARF <strong>Media Hub</strong><small>ONE FOUNDATION · ONE STANDARD</small></div></div><div class="mh-section-label">MODULES</div>'+
+ moduleChoices(M.availableModules,'media').map(item=>
+  '<a class="mh-module-link" href="'+item.href+'">'+text(item.icon)+' &nbsp; '+text(item.label)+'</a>').join('')+
+ '<div class="mh-module-selected">◉ &nbsp; ARF Media Hub</div><div class="mh-section-label">MEDIA MANAGEMENT</div>'+links+'<div class="mh-side-foot"><span>'+text(M.profile?.full_name||'')+'</span><small>'+text(mediaRoleLabel(M.member?.role))+'</small><button type="button" class="mh-btn-outline" data-mh-action="logout">Sign out</button></div></aside><div class="mh-main"><header class="mh-top"><button class="mh-mobile-trigger" data-mh-action="menu">☰</button><div><span class="mh-overline">ARF MEDIA MANAGEMENT</span><h1>'+text(M.view)+'</h1></div><div class="mh-top-actions">'+notificationCenter()+'<a class="mh-top-module" href="/">Workflow Planner</a></div></header><div class="mh-body">'+(M.error?'<div class="mh-alert">'+text(M.error)+'</div>':'')+(M.toast?'<div class="mh-success">'+text(M.toast)+'</div>':'')+filters()+view()+'</div></div></div>'+modal();
 }
 function filters(){
  const supported=['Dashboard',...SCOPE_VIEWS,'Review & Feedback'];
