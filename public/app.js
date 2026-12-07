@@ -566,7 +566,11 @@ function drawModal(){const el=$('#modal-root');if(!el)return;if(!S.modal){el.inn
 }
 function openModal(type,task=null){S.modal=type;S.modalTask=task;S.attachmentEditing=type==='task'&&(!task?.id||!(task.attachment_urls??(task.attachment_url?[task.attachment_url]:[])).length);S.taskTab='work';S.chatOpen=false;S.checklistItems=[];S.draftChecklist=[];S.checklistLoading=!!task?.id;S.taskComments=[];S.commentDraft='';S.commentCaret=0;S.commentLoading=!!task?.id;drawModal();if(['task','archivedTask'].includes(type)&&task?.id){void loadTaskComments(task.id);void loadTaskChecklist(task.id);}setTimeout(()=>$('#modal-root input[name=title]')?.focus(),0)}
 function closeModal(){S.modal=null;S.modalTask=null;drawModal()}
-async function refreshWorkspace(){if(!S.workspaceId)return;const w=await store.loadWorkspace(S.workspaceId);Object.assign(S,w);render()}
+async function loadRoleAccess(){if(!isConnected||!S.workspaceId){S.roleAccess=[];return;}
+ try{S.roleAccess=await store.rest('workspace_role_access','GET','?select=*&workspace_id=eq.'+encodeURIComponent(S.workspaceId)+'&limit=30');}
+ catch(error){S.roleAccess=[];console.warn('Role access settings:',error?.message);}
+}
+async function refreshWorkspace(){if(!S.workspaceId)return;const w=await store.loadWorkspace(S.workspaceId);Object.assign(S,w);await loadRoleAccess();if(!menuAllowed(S.view))S.view='Dashboard';render()}
 async function reloadWorkspaces(id=null){S.workspaces=await store.listWorkspaces();S.profile=await store.getProfile();
  S.mediaMembership=null;
  if(isConnected&&store.user){try{
@@ -575,12 +579,12 @@ async function reloadWorkspaces(id=null){S.workspaces=await store.listWorkspaces
  }catch(error){console.warn('Media module access check:',error.message);}}
  if(S.mediaMembership&&new URLSearchParams(window.location.search).get('next')==='media-hub'){
   window.location.replace('/media-hub.html');return;
- }const chosen=id||S.workspaceId;S.workspaceId=S.workspaces.some(w=>w.id===chosen)?chosen:(S.workspaces[0]?.id||null);if(S.workspaceId){Object.assign(S,await store.loadWorkspace(S.workspaceId));}else{S.members=[];S.people=[];S.projects=[];S.archivedProjects=[];S.archivedTasks=[];S.dueDateRequests=[];S.categories=[];S.tasks=[];S.viewPreferences=null;S.managementPositions=[];}S.pcAccess=false;if(isConnected&&S.workspaceId&&store.user){try{const g=await store.rest('pc_access','GET','?select=enabled&workspace_id=eq.'+encodeURIComponent(S.workspaceId)+'&user_id=eq.'+encodeURIComponent(store.user.id)+'&enabled=eq.true&limit=1');S.pcAccess=!!g.length;}catch(error){console.warn('Petty Cash access check:',error.message);}}S.filter={status:'',priority:'',category:'',assignee:'',assigned_by:'',project:'',projectIds:null};S.projectFilterOpen=false;S.viewFilters={};S.collapsedProjects={Grid:[],Gantt:[]};S.dashboardTeam='';S.dashboardUser='';S.categoryToEdit=null;S.dashboardProject='';S.ganttTeam='';S.ganttUser=store.user?.id||'';S.search='';S.noticeItems=[];render();void refreshNotices();}
+ }const chosen=id||S.workspaceId;S.workspaceId=S.workspaces.some(w=>w.id===chosen)?chosen:(S.workspaces[0]?.id||null);if(S.workspaceId){Object.assign(S,await store.loadWorkspace(S.workspaceId));}else{S.members=[];S.people=[];S.projects=[];S.archivedProjects=[];S.archivedTasks=[];S.dueDateRequests=[];S.categories=[];S.tasks=[];S.viewPreferences=null;S.managementPositions=[];}S.pcAccess=false;if(isConnected&&S.workspaceId&&store.user){try{const g=await store.rest('pc_access','GET','?select=enabled&workspace_id=eq.'+encodeURIComponent(S.workspaceId)+'&user_id=eq.'+encodeURIComponent(store.user.id)+'&enabled=eq.true&limit=1');S.pcAccess=!!g.length;}catch(error){console.warn('Petty Cash access check:',error.message);}}S.filter={status:'',priority:'',category:'',assignee:'',assigned_by:'',project:'',projectIds:null};S.projectFilterOpen=false;S.viewFilters={};S.collapsedProjects={Grid:[],Gantt:[]};S.dashboardTeam='';S.dashboardUser='';S.categoryToEdit=null;S.dashboardProject='';S.ganttTeam='';S.ganttUser=store.user?.id||'';S.search='';S.noticeItems=[];await loadRoleAccess();if(!menuAllowed(S.view))S.view='Dashboard';render();void refreshNotices();}
 async function busy(fn){if(S.busy)return;S.busy=true;try{await fn()}catch(e){console.error(e);toast(e.message||'Something went wrong','error')}finally{S.busy=false}}
 async function start(){try{await store.initialize();S.isReady=true;if(isConnected&&!store.user){render();return;}await reloadWorkspaces();}catch(e){console.error(e);S.isReady=true;toast(e.message||'Initialization failed','error');render()}}
 function calShift(dir){const d=new Date(S.calendarMonth);if(S.calView==='Year')d.setFullYear(d.getFullYear()+dir);else if(S.calView==='Week')d.setDate(d.getDate()+7*dir);else {d.setDate(1);d.setMonth(d.getMonth()+dir)};return d;}
 async function act(action,node){if(S.busy)return;switch(action){
- case 'nav':S.view=node.dataset.view;S.projectFilterOpen=false;S.notifications=false;render();window.scrollTo({top:0,behavior:'instant'});break;
+ case 'nav':if(!menuAllowed(node.dataset.view)){toast('Akses menu dibatasi oleh Super Admin.','error');break;}S.view=node.dataset.view;S.projectFilterOpen=false;S.notifications=false;render();window.scrollTo({top:0,behavior:'instant'});break;
  case 'nav-team':S.view='Team';render();break;
  case 'nav-gantt':S.view='Gantt';S.projectFilterOpen=false;render();break;
  case 'nav-calendar':S.view='Calendar';S.projectFilterOpen=false;render();break;
@@ -663,6 +667,20 @@ case 'toggle-project':{const view=node.dataset.view,id=node.dataset.id;if(!['Gri
  case 'approve-due-date':case 'reject-due-date':{if(!canReviewDueDate())break;const r=S.dueDateRequests.find(x=>x.id===node.dataset.id&&x.status==='Pending');if(!r)break;const approve=action==='approve-due-date';const note=approve?'':(prompt('Reason for rejecting the Due Date change:')||'');if(!confirm(`${approve?'Approve':'Reject'} proposed Due Date ${r.proposed_due_date}?`))break;await busy(async()=>{await store.reviewDueDateRequest(r.id,approve,note);await refreshWorkspace();toast(approve?'Due Date change approved':'Due Date change rejected');});break;}
    case 'delete-project':{if(!canManage())break;const p=S.projects.find(x=>x.id===node.dataset.id);if(!p)break;const count=S.tasks.filter(t=>t.project_id===p.id).length;if(!confirm(`Hapus project "${p.name}"?\n${count} Work Item tetap tersimpan, tetapi akan kehilangan label Project. Tindakan ini tidak dapat dibatalkan.`))break;await busy(async()=>{await store.deleteProject(S.workspaceId,p.id);if(S.filter.project===p.id)S.filter.project='';await refreshWorkspace();toast('Project deleted. Work Items tetap tersimpan.');});break;}
   case 'delete-category':{if(!canManage())break;const c=S.categories.find(x=>x.id===node.dataset.id);if(!c)break;const count=S.tasks.filter(t=>t.category_id===c.id).length;if(!confirm(`Hapus category "${c.name}"?\n${count} Work Item tetap tersimpan, tetapi akan kehilangan label Category. Tindakan ini tidak dapat dibatalkan.`))break;await busy(async()=>{await store.deleteCategory(S.workspaceId,c.id);if(S.filter.category===c.id)S.filter.category='';await refreshWorkspace();toast('Category deleted. Work Items tetap tersimpan.');});break;}
+ case 'remove-member':{
+  if(!isOwner()){toast('Hanya Super Admin dapat menghapus member.','error');break;}
+  const member=S.members.find(m=>m.user_id===node.dataset.id);
+  const target=S.people.find(p=>p.id===member?.user_id);
+  if(!member||member.role==='super_admin'||member.user_id===store.user?.id||member.user_id===workspace()?.created_by){toast('Akun pemilik atau Super Admin terlindungi.','error');break;}
+  const name=target?.full_name||target?.username||member.user_id;
+  const confirmed=prompt('Cabut akses '+name+' dari Workspace '+workspace()?.name+'? Akun Supabase tetap ada untuk workspace/modul lain dan akses tim Vercel dikelola terpisah. Ketik HAPUS untuk melanjutkan:');
+  if(confirmed!=='HAPUS')break;
+  await busy(async()=>{
+   if(isConnected)await store.rpc('workspace_remove_member_safely',{p_workspace:S.workspaceId,p_user:member.user_id});
+   else{store.demo.members=store.demo.members.filter(m=>!(m.workspace_id===S.workspaceId&&m.user_id===member.user_id));store.saveDemo();}
+   await refreshWorkspace();toast('Akses Workspace dan Petty Cash terkait telah dicabut. Riwayat tetap tersimpan.');
+  });break;
+ }
  case 'invite':if(canManage())openModal('invite');break;
  case 'switch-workspace':openModal('switch');break;
  case 'create-workspace':openModal('workspace');break;
@@ -747,10 +765,14 @@ document.addEventListener('change',async e=>{
  if(target.dataset.checklistToggle){const t=S.modalTask;if(!canEditTask(t))return;if(!t?.id){const item=S.draftChecklist.find(x=>x.id===target.dataset.checklistToggle);if(item)item.is_done=target.checked;const panel=$('#checklist-section');if(panel)panel.innerHTML=checklistPanel(t,false);return;}const item=S.checklistItems.find(x=>x.id===target.dataset.checklistToggle);if(!item)return;await busy(async()=>{await store.setChecklistDone(t.id,item.id,target.checked);S.checklistItems=await store.listTaskChecklist(t.id);const panel=$('#checklist-section');if(panel)panel.innerHTML=checklistPanel(t,!canEditTask(t));});return;}
  if(target.name==='status'&&target.closest('#taskForm')){const section=document.querySelector('[data-attachment-section]'),task=S.modalTask||{},links=task.attachment_urls??(task.attachment_url?[task.attachment_url]:[]);const editable=attachmentCanChange(task,target.value);if(section)section.hidden=!(target.value==='In Progress'||links.length);const editor=section?.querySelector('[data-attachment-editor]'),viewer=section?.querySelector('[data-attachment-viewer]');if(editor)editor.hidden=!editable||!S.attachmentEditing;if(viewer)viewer.hidden=editable&&S.attachmentEditing;return;}
  if(target.dataset.roleUser){
-  if(!canManage()||target.dataset.roleUser===store.user.id)return;
+  if(!canManageRoles()||target.dataset.roleUser===store.user.id)return;
   const member=S.members.find(m=>m.user_id===target.dataset.roleUser);
-  if(!isOwner()&&(member?.role==='super_admin'||target.value==='super_admin'))return;
-  await busy(async()=>{await store.updateMemberRole(S.workspaceId,target.dataset.roleUser,target.value);await refreshWorkspace();toast('Member role updated');});return;
+  if(member?.role==='super_admin'||target.value==='super_admin')return;
+  await busy(async()=>{
+   if(isConnected)await store.rpc('workspace_change_member_role',{p_workspace:S.workspaceId,p_user:target.dataset.roleUser,p_role:target.value});
+   else await store.updateMemberRole(S.workspaceId,target.dataset.roleUser,target.value);
+   await refreshWorkspace();toast('Role member diperbarui.');
+  });return;
  }
  if(target.dataset.teamUser){
   if(!canManage()||target.dataset.teamUser===store.user.id)return;
@@ -761,7 +783,29 @@ document.addEventListener('change',async e=>{
  }
 });
 document.addEventListener('input',e=>{if(e.target.closest?.('[data-color-editor]')){updateColorEditor(e.target);return;}if(e.target.id==='commentBody'){S.commentDraft=e.target.value;S.commentCaret=e.target.selectionStart;const sugg=$('#mention-suggestions');if(sugg){sugg.innerHTML=mentionSuggestionMarkup();sugg.hidden=!sugg.innerHTML;}return;}if(e.target.id==='globalSearch'||e.target.id==='mobileSearch'){const mobile=e.target.id==='mobileSearch';const cursor=e.target.selectionStart;S.search=e.target.value;renderContent();if(mobile){const input=$('#mobileSearch');input?.focus();if(input&&cursor!==null)input.setSelectionRange(cursor,cursor);}}});
-document.addEventListener('submit',async e=>{const form=e.target;if(!['authForm','taskForm','profileForm','workspaceForm','joinForm','workspaceModalForm','projectForm','renameProjectForm','dueDateRequestForm','categoryForm','editCategoryForm','commentForm','memberForm','reportForm','ganttExportForm','gridExportForm'].includes(form.id))return;e.preventDefault();const data=Object.fromEntries(new FormData(form).entries());
+document.addEventListener('submit',async e=>{const form=e.target;
+ if(form.matches('[data-role-access-form]')){
+  e.preventDefault();
+  if(!isOwner())return;
+  const roleName=form.dataset.role;
+  if(!ROLES.some(([r])=>r===roleName)||roleName==='super_admin')return;
+  const menus=[...form.querySelectorAll('input[name="menu"]:checked')].map(x=>x.value);
+  const modules=[...form.querySelectorAll('input[name="module"]:checked')].map(x=>x.value);
+  const grant=!!form.querySelector('input[name="delegate"]:checked');
+  await busy(async()=>{
+   const payload={menu_keys:menus,module_keys:modules,can_assign_roles:grant,updated_by:store.user.id,updated_at:new Date().toISOString()};
+   const existing=accessFor(roleName);
+   if(isConnected){
+    if(existing)await store.rest('workspace_role_access','PATCH','?workspace_id=eq.'+encodeURIComponent(S.workspaceId)+'&role=eq.'+roleName,payload);
+    else await store.rest('workspace_role_access','POST','',{workspace_id:S.workspaceId,role:roleName,...payload});
+   }else{
+    S.roleAccess=S.roleAccess.filter(x=>x.role!==roleName).concat({workspace_id:S.workspaceId,role:roleName,...payload});
+   }
+   await loadRoleAccess();renderContent();toast('Hak akses role '+roleLabel(roleName)+' tersimpan.');
+  });
+  return;
+ }
+ if(!['authForm','taskForm','profileForm','workspaceForm','joinForm','workspaceModalForm','projectForm','renameProjectForm','dueDateRequestForm','categoryForm','editCategoryForm','commentForm','memberForm','reportForm','ganttExportForm','gridExportForm'].includes(form.id))return;e.preventDefault();const data=Object.fromEntries(new FormData(form).entries());
  await busy(async()=>{
   if(form.id==='gridExportForm'){
     const ids=[...form.querySelectorAll('input[name="export_project_ids"]:checked')].map(x=>x.value);
