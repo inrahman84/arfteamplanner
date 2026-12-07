@@ -17,7 +17,7 @@ test('app boot, all 7 views render, task form opens (dependency-free browser DOM
   await new Promise(r=>setTimeout(r,30));
   assert.match(appRoot.innerHTML,/Workspace Overview/);
   const nav=async view=>{const el={dataset:{action:'nav',view}};await listeners.click({target:{closest:()=>el}});};
-  for(const [view,term] of [['Board','Kanban Board'],['Grid','Grid View'],['Gantt','Timeline / Gantt'],['Calendar','Calendar'],['Team','Team Members'],['Settings','Workspace Settings'],['Dashboard','Workspace Overview']]){
+  for(const [view,term] of [['Board','Kanban Board'],['Grid','Grid View'],['Gantt','Timeline / Gantt'],['Calendar','Calendar'],['Team','Team &amp; Members'],['Settings','Workspace Settings'],['Dashboard','Workspace Overview']]){
     await nav(view);assert.ok(appRoot.innerHTML.includes(term),`${view} should render`);
   }
   const create={dataset:{action:'new-task'}};

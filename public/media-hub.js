@@ -3,6 +3,8 @@ import {store,isConnected} from './store.js';
 import {safe,validAttachment} from './core.js';
 import {createMediaPerformanceXlsx} from './media-export.js';
 import {loadJsPDF} from './pdf-report.js';
+import {moduleChoices} from './module-navigation.js';
+import {buildMediaRecap,saveMediaRecapPdf} from './media-recap-report.js';
 import {mediaWeekStart,mediaWeeklyScore,mediaMonthlyScore,mediaMonthMondays,mediaPeriodFor,mediaRoleLabel,mediaStatuses,mediaUsersForScope,mediaArfContributorScores,mediaContentStatusCounts,mediaPicsForScope,mediaBuildPublicationProofs,mediaMetricTimeline,mediaDateRangeScore,mediaAverageMetricTimeline,mediaSortRows} from './media-utils.js';
 
 const root=document.getElementById('media-root');
@@ -33,7 +35,7 @@ function notificationCenter(){
 
 const MENU=['Dashboard','Content Workspace','Content Calendar','Content Table','Published Content','Review & Feedback','Performance Analytics','Administration','User & Role Management','Archive'];
 const statusOptions=['Planned','In Production','In Review','Revision','Approved','Scheduled','Published'];
-const M={comments:[],notifications:[],notificationOpen:false,view:'Dashboard',member:null,profile:null,schools:[],accounts:[],targets:[],categories:[],contents:[],publications:[],metrics:[],reviews:[],members:[],people:[],school:'',platform:'',week:mediaWeekStart(),month:mediaPeriodFor(new Date()).slice(0,7),monthlyMode:'month',rangeFrom:mediaPeriodFor(new Date()).slice(0,7)+'-01',rangeTo:mediaPeriodFor(new Date()).slice(0,10),scope:'ALL',userFilter:'',metricContentFilter:'',tableSort:{content:{key:'planned_at',direction:'desc'},published:{key:'actual_at',direction:'desc'}},modal:null,editing:null,busy:false,error:'',toast:'',mobileMenu:false};
+const M={comments:[],notifications:[],notificationOpen:false,availableModules:['media'],reportSettings:null,view:'Dashboard',member:null,profile:null,schools:[],accounts:[],targets:[],categories:[],contents:[],publications:[],metrics:[],reviews:[],members:[],people:[],school:'',platform:'',week:mediaWeekStart(),month:mediaPeriodFor(new Date()).slice(0,7),monthlyMode:'month',rangeFrom:mediaPeriodFor(new Date()).slice(0,7)+'-01',rangeTo:mediaPeriodFor(new Date()).slice(0,10),scope:'ALL',userFilter:'',metricContentFilter:'',tableSort:{content:{key:'planned_at',direction:'desc'},published:{key:'actual_at',direction:'desc'}},modal:null,editing:null,busy:false,error:'',toast:'',mobileMenu:false};
 const central=()=>['ARF_MANAGER','ARF_MEDIA_COORDINATOR'].includes(M.member?.role);
 const manager=()=>M.member?.role==='ARF_MANAGER';
 const userSchool=()=>M.member?.role==='SCHOOL_MEDIA_COORDINATOR'?M.member.school_id:null;
@@ -85,9 +87,18 @@ async function refresh(){
  [M.profile,M.schools,M.accounts,M.targets,M.categories,M.contents,M.publications,M.metrics,M.reviews,M.comments,M.notifications,M.members,M.people]=data;
  // Legacy demonstration profiles are not assignable to new Media Hub work.
  M.people=M.people.filter(p=>!['admin','admin coba'].includes((p.full_name||'').trim().toLowerCase()));
+ try{M.reportSettings=(await store.rest('media_report_settings','GET','?select=*&id=eq.1&limit=1'))[0]||null;}
+ catch(error){M.reportSettings=null;console.warn('Report settings:',error?.message);}
  if(!central())M.people=[{id:store.user.id,full_name:M.profile?.full_name||'My Account'}];
  if(!central())M.school=M.member.school_id;
  else if(M.school&&!M.schools.some(s=>s.id===M.school))M.school='';
+ // Route availability is checked from the real memberships, not from a
+ // generic Planner role. Never expose Petty Cash without an active grant.
+ let memberships=[],pettyGrants=[];
+ try{memberships=await store.rest('workspace_members','GET','?select=workspace_id,role&user_id=eq.'+escapeId(id)+'&limit=100');}catch(error){console.warn('Planner entitlement:',error?.message);}
+ try{pettyGrants=await store.rest('pc_access','GET','?select=workspace_id,enabled&user_id=eq.'+escapeId(id)+'&enabled=eq.true&limit=100');}catch(error){console.warn('Petty Cash entitlement:',error?.message);}
+ M.availableModules=['media',...(memberships.length?['planner']:[]),
+  ...(pettyGrants.length||memberships.some(m=>['super_admin','admin'].includes(m.role))?['petty_cash']:[])];
  render();
 }
 const contentSchool=c=>c.scope==='ARF'?'ARF':schoolName(c.school_id);
@@ -160,7 +171,10 @@ const monthlyScores=()=>{
 };
 function shell(){
  const links=MENU.filter(n=>central()||!['Administration','User & Role Management'].includes(n)).map(label=>'<button type="button" class="mh-nav-link '+(label===M.view?'active':'')+'" data-mh-view="'+text(label)+'">'+mediaIcon(label)+'<span>'+text(label)+'</span></button>').join('');
- return '<div class="mh-shell"><aside class="mh-sidebar '+(M.mobileMenu?'show':'')+'"><div class="mh-brand"><span class="mh-mark">ARF</span><div>ARF <strong>Media Hub</strong><small>ONE FOUNDATION · ONE STANDARD</small></div></div><div class="mh-section-label">MODULES</div><a class="mh-module-link" href="/">▦ &nbsp; Workflow Planner</a><div class="mh-module-selected">◉ &nbsp; ARF Media Hub</div><div class="mh-section-label">MEDIA MANAGEMENT</div>'+links+'<div class="mh-side-foot"><span>'+text(M.profile?.full_name||'')+'</span><small>'+text(mediaRoleLabel(M.member?.role))+'</small><button type="button" class="mh-btn-outline" data-mh-action="logout">Sign out</button></div></aside><div class="mh-main"><header class="mh-top"><button class="mh-mobile-trigger" data-mh-action="menu">☰</button><div><span class="mh-overline">ARF MEDIA MANAGEMENT</span><h1>'+text(M.view)+'</h1></div><div class="mh-top-actions">'+notificationCenter()+'<a class="mh-top-module" href="/">Workflow Planner</a></div></header><div class="mh-body">'+(M.error?'<div class="mh-alert">'+text(M.error)+'</div>':'')+(M.toast?'<div class="mh-success">'+text(M.toast)+'</div>':'')+filters()+view()+'</div></div></div>'+modal();
+ return '<div class="mh-shell"><aside class="mh-sidebar '+(M.mobileMenu?'show':'')+'"><div class="mh-brand"><span class="mh-mark">ARF</span><div>ARF <strong>Media Hub</strong><small>ONE FOUNDATION · ONE STANDARD</small></div></div><div class="mh-section-label">MODULES</div>'+
+ moduleChoices(M.availableModules,'media').map(item=>
+  '<a class="mh-module-link" href="'+item.href+'">'+text(item.icon)+' &nbsp; '+text(item.label)+'</a>').join('')+
+ '<div class="mh-module-selected">◉ &nbsp; ARF Media Hub</div><div class="mh-section-label">MEDIA MANAGEMENT</div>'+links+'<div class="mh-side-foot"><span>'+text(M.profile?.full_name||'')+'</span><small>'+text(mediaRoleLabel(M.member?.role))+'</small><button type="button" class="mh-btn-outline" data-mh-action="logout">Sign out</button></div></aside><div class="mh-main"><header class="mh-top"><button class="mh-mobile-trigger" data-mh-action="menu">☰</button><div><span class="mh-overline">ARF MEDIA MANAGEMENT</span><h1>'+text(M.view)+'</h1></div><div class="mh-top-actions">'+notificationCenter()+'<a class="mh-top-module" href="/">Workflow Planner</a></div></header><div class="mh-body">'+(M.error?'<div class="mh-alert">'+text(M.error)+'</div>':'')+(M.toast?'<div class="mh-success">'+text(M.toast)+'</div>':'')+filters()+view()+'</div></div></div>'+modal();
 }
 function filters(){
  const supported=['Dashboard',...SCOPE_VIEWS,'Review & Feedback'];
@@ -423,7 +437,7 @@ function publications(){
   ['Terbit WIB','actual_at'],['Bukti Publikasi','public_url'],
   ['Verifikasi','verification_status'],['Keterangan','rejection_reason']
  ];
- return heading('Published Content','Bukti publikasi per platform. Status Pending belum masuk skor resmi. Klik judul kolom untuk mengurutkan data.',button('+ Submit Publication','publication-new'))+
+ return heading('Published Content','Bukti publikasi per platform. Status Pending belum masuk skor resmi. Klik judul kolom untuk mengurutkan data.',button('+ Submit Publication','publication-new')+button('Unduh Rekapitulasi PDF','report-recap'))+
  '<section class="mh-card">'+mobileSortControls('published',columns)+
  '<div class="mh-table-wrap"><table class="mh-table mh-sortable-table"><thead><tr>'+
  columns.map(([label,key])=>sortTableHeader(label,'published',key)).join('')+'<th>Aksi</th></tr></thead><tbody>'+
@@ -595,6 +609,16 @@ function administration(){
  '<div class="mh-table-wrap"><table class="mh-table"><thead><tr><th>Platform</th><th>Target/minggu</th><th>Berlaku Sejak</th><th>Berlaku Sampai</th><th>Status</th><th>Aksi</th></tr></thead><tbody>'+
  M.targets.filter(t=>t.school_id===null).map(x=>'<tr><td><b>'+text(x.platform)+'</b></td><td>'+text(x.quota)+'</td><td>'+text(x.effective_from)+'</td><td>'+text(x.effective_until||'—')+'</td><td>'+text(x.active?'Aktif':'Arsip')+'</td><td>'+(manager()?operations('target-edit','target-toggle',x.id,x.active):'—')+'</td></tr>').join('')+
  (!M.targets.some(t=>t.school_id===null)?'<tr><td colspan="6">Belum ada perubahan target global. Default 2 per platform.</td></tr>':'')+'</tbody></table></div></section>'+
+ '<section class="mh-card mh-admin-wide">'+heading('Pengaturan Nama Laporan Rekapitulasi','Nama Lengkap penandatangan dan kota untuk Rekapitulasi Capaian Publikasi Media Sosial.')+
+  (manager()?'<form id="mh-report-settings-form" class="mh-form"><div class="mh-report-signatures-grid">'+
+   input('Nama Kota','city',M.reportSettings?.city||'','text','required maxlength="120"')+
+   input('Disusun oleh · Koordinator Media Sosial','prepared_name',M.reportSettings?.prepared_name||'','text','required maxlength="120"')+
+   input('Diperiksa oleh · Kepala Tata Usaha','checked_name',M.reportSettings?.checked_name||'','text','required maxlength="120"')+
+   input('Disetujui oleh · Manajer ARF','approved_name',M.reportSettings?.approved_name||'','text','required maxlength="120"')+
+   '</div><button class="mh-btn" type="submit">Simpan Nama Laporan</button></form>':
+   '<p class="mh-note">Kota: '+text(M.reportSettings?.city||'Belum diatur')+' · Disusun: '+text(M.reportSettings?.prepared_name||'Belum diatur')+
+   ' · Diperiksa: '+text(M.reportSettings?.checked_name||'Belum diatur')+' · Disetujui: '+text(M.reportSettings?.approved_name||'Belum diatur')+'</p>')+
+   '</section>'+
  '<section class="mh-card"><h3>Guidelines & Assets</h3><p>Gunakan tautan arsip digital ARF. Jangan menyimpan password Instagram/TikTok dalam Media Hub.</p><p>Kategori: '+text(M.categories.map(c=>c.name).join(' · '))+'</p></section></div>';
 }
 function users(){
@@ -690,6 +714,15 @@ function modal(){
  const c=M.editing||{},scope=userSchool()?'SCHOOL':(c.scope||'SCHOOL'),schoolId=userSchool()||c.school_id||'';
  if(M.modal==='review-preview')return reviewPreviewModal(c);
  let body='',title='',form='';
+ if(M.modal==='report-recap'){
+  title='Rekapitulasi Capaian Publikasi Media Sosial';form='mh-recap-form';
+  const day=mediaPeriodFor(new Date()).slice(0,10);
+  const start=day.slice(0,7)+'-01';
+  body='<p class="mh-note">Unduh PDF A3 landscape sesuai format laporan: Minggu 1–4 IG/TikTok, Total, Target, Pencapaian, Status, Keterangan dan tanda tangan.</p>'+
+   input('Tanggal Mulai','report_from',start,'date','required')+
+   input('Tanggal Pelaporan','report_to',day,'date','required')+
+   '<p class="mh-note">Jika periode melebihi empat minggu, PDF otomatis terbagi ke halaman lanjutan; total dan pencapaian tetap mencakup seluruh periode.</p>';
+ }else
  if(M.modal==='content'){
   title=c.id?'Edit Content':'New Content';form='mh-content-form';
   const existingPosts=M.publications.filter(p=>p.content_id===c.id);
@@ -911,6 +944,27 @@ async function createOrUpdate(table,record,id){
  return store.rest(table,'POST','',record);
 }
 async function handleSubmit(form,draftComment=null){
+ if(form.id==='mh-recap-form'){
+  const values=Object.fromEntries(new FormData(form));
+  const data=buildMediaRecap({from:values.report_from,to:values.report_to,schools:M.schools,
+   contents:M.contents,publications:M.publications,members:M.members,people:M.people,
+   targets:M.targets,onlySchool:userSchool()});
+  const PDF=await loadJsPDF();
+  saveMediaRecapPdf(PDF,data,M.reportSettings||{});
+  M.modal=null;M.editing=null;M.toast='PDF Rekapitulasi Capaian Publikasi Media Sosial telah dibuat.';render();return;
+ }
+ if(form.id==='mh-report-settings-form'){
+  if(!manager())throw Error('Hanya ARF Manager dapat mengubah identitas penandatangan laporan.');
+  const fields=Object.fromEntries(new FormData(form));
+  const payload={city:String(fields.city||'').trim(),prepared_name:String(fields.prepared_name||'').trim(),
+   checked_name:String(fields.checked_name||'').trim(),approved_name:String(fields.approved_name||'').trim(),
+   updated_by:store.user.id,updated_at:new Date().toISOString()};
+  if(Object.values(payload).slice(0,4).some(s=>!s||s.length>120))
+   throw Error('Isi kota dan ketiga Nama Lengkap, maksimal 120 karakter.');
+  if(M.reportSettings)await store.rest('media_report_settings','PATCH','?id=eq.1',payload);
+  else await store.rest('media_report_settings','POST','',{id:1,...payload});
+  M.toast='Nama penandatangan laporan tersimpan.';await refresh();return;
+ }
  const values=formData(form);
  if(form.id==='mh-content-form'){
   const current=M.editing,scope=userSchool()?'SCHOOL':values.scope;
@@ -1134,6 +1188,7 @@ async function handleAction(action,element,reviewDraft=null){
     content.archived_at||!contentMatches(content))throw Error('Bukti publikasi tidak ditemukan.');
   return startModal('review-preview',content);
  }
+ if(action==='report-recap')return startModal('report-recap');
  if(action==='content-new')return startModal('content');
  if(action==='content-edit')return startModal('content',M.contents.find(c=>c.id===element.dataset.id)||null);
  if(action==='publication-new')return startModal('publication');

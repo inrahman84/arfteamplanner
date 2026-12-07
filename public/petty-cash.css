@@ -73,3 +73,11 @@
  @container (max-width:740px){.pc-fluid-table .pc-transaction-table td{justify-content:center}}
  @container (max-width:1030px){.pc-wide-table .pc-transaction-table td{justify-content:center}}
 }
+
+.pc-header-tools .pc-module-switch-label{display:flex;flex-direction:column;gap:4px;color:#d5e9dc;font-size:10px;font-weight:800}
+.pc-header-tools .pc-module-switch-label select{min-width:185px;color:#073b2d;background:white;border-radius:8px}
+.pc-expense-chart{max-width:100%;overflow-x:clip;margin:10px 0;background:#f9fcfa;border:1px solid #e3ebe5;border-radius:11px;padding:12px}
+.pc-expense-chart svg{width:100%;display:block;max-width:100%;height:auto}
+.pc-expense-chart svg text{font-size:11px;fill:#648471}
+.pc-expense-chart-summary{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:#315745;font-size:12px}
+@media(max-width:700px){.pc-header-tools .pc-module-switch-label select{min-width:0;max-width:180px}.pc-expense-chart{padding:6px}}

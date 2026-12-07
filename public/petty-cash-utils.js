@@ -21,3 +21,15 @@ export function financeSummary(view,opening,l,from='',to=''){
  return [];
 }
 export function financeColumnWeights(headers){const weights={'No':0.45,'Tanggal':1.1,'Uraian':2.0,'Keterangan':1.65,'Kredit':1.1,'Debit':1.1,'Dikembalikan':1.15,'Sisa':1.1,'Saldo':1.15,'Nomor Bukti':1,'Link Bukti':1.15,'Status':1,'Aksi':0.8};return headers.map(h=>weights[h]||1);}
+
+export function cashExpenseTrend(entries=[],from='',to=''){
+ const byDay=new Map();
+ for(const entry of entries){
+  if(entry.kind!=='expense'||!entry.tx_date)continue;
+  if(from&&entry.tx_date<from||to&&entry.tx_date>to)continue;
+  const amount=Number(entry.amount);
+  if(!Number.isFinite(amount)||amount<0)continue;
+  byDay.set(entry.tx_date,(byDay.get(entry.tx_date)||0)+amount);
+ }
+ return [...byDay].sort(([a],[b])=>a.localeCompare(b)).map(([date,amount])=>({date,amount}));
+}

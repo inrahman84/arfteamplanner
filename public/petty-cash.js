@@ -1,12 +1,13 @@
 import {store,isConnected} from './store.js';
 import {safe} from './core.js';
-import {ledger,denominations,localDay,lastSaturday,physicalAmount,missingSaturdays,partitionMembers,financeSummary,financeColumnWeights} from './petty-cash-utils.js';
+import {ledger,denominations,localDay,lastSaturday,physicalAmount,missingSaturdays,partitionMembers,financeSummary,financeColumnWeights,cashExpenseTrend} from './petty-cash-utils.js';
+import {moduleChoices} from './module-navigation.js';
 const root=document.getElementById('pc-root');
 const navPaths=['M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z','M3 6h18v14H3zM3 6l14-3 2 3M21 11h-6v5h6','M3 6h18v12H3zM6 9h1m10 6h1M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6','M5 4h14v17H5zM9 4V2h6v2M8 13l3 3 5-6','M3 3h18v18H3zM3 9h18M3 15h18M10 9v12','M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2M12 6a6 6 0 1 0 0 12 6 6 0 1 0 0-12','M9 4a4 4 0 1 0 0 8 4 4 0 1 0 0-8M2 21v-2a7 7 0 0 1 14 0v2m1-15a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5'];
 const navIcon=t=>'<svg class="pc-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(navPaths[[...MENU,'Administration','User & Access Management'].indexOf(t)]||'')+'"/></svg>';
 const DEMO=new URLSearchParams(location.search).get('demo')==='1';
 const DEMO_KEY='arf-petty-cash-sandbox-v1';
-const M={view:'Dashboard',ws:'',workspaces:[],members:[],people:[],grants:[],account:null,entries:[],counts:[],admin:false,access:false,busy:false,error:'',notice:'',from:'',to:''};
+const M={view:'Dashboard',ws:'',workspaces:[],members:[],people:[],grants:[],account:null,entries:[],counts:[],admin:false,access:false,busy:false,error:'',notice:'',from:'',to:'',mediaMembership:null,accessibleModules:[]};
 const q=x=>encodeURIComponent(x);
 const stages=['prepared','reviewed'], labels=['Disusun oleh Admin ARF (Officer)','Diperiksa oleh ARF Manager'], keys=['officer_id','manager_id'];
 const configured=()=>keys.every(k=>!!M.approvalRoles?.[k]);
@@ -58,7 +59,13 @@ function demoSave(table,p){const now=localDay(),l=ledger(M.account.opening_balan
  }else throw Error('Saldo awal contoh sudah ditetapkan.');
  persistDemo();M.notice='Data simulasi disimpan pada browser ini.';
 }
-async function load(){if(DEMO){loadDemo();return;}
+async function load(){if(DEMO){loadDemo();M.accessibleModules=['planner','petty_cash'];return;}
+ M.mediaMembership=null;
+ try{
+  const media=await store.rest('media_members','GET','?select=role&user_id=eq.'+q(store.user.id)+'&active=eq.true&limit=1');
+  M.mediaMembership=media[0]||null;
+ }catch(error){console.warn('Media access check:',error?.message);}
+ M.accessibleModules=['planner','petty_cash',...(M.mediaMembership?['media']:[])];
  M.access=false;M.admin=false;M.account=null;M.entries=[];M.counts=[];M.grants=[];M.members=[];M.people=[];M.approvalRoles=null;M.approvals=[];
  if(!M.ws)return;
  const filter='&workspace_id=eq.'+q(M.ws);
@@ -74,9 +81,34 @@ async function load(){if(DEMO){loadDemo();return;}
 }
 const financeViews=['Dashboard','Monitoring Dana Kas/Petty Cash','Pengembalian Dana','Rekapitulasi'];
 function summaryBar(l){const values=financeSummary(M.view,M.account.opening_balance,l,M.from,M.to);return '<section class="pc-finance-summary" aria-label="Ringkasan Keuangan"><div class="pc-summary-heading"><h2>'+e(M.view)+'</h2><span>Ringkasan Keuangan</span></div><div class="pc-summary-grid" style="--pc-kpi-count:'+values.length+'">'+values.map(([label,value])=>'<div class="pc-summary-card"><small>'+e(label)+'</small><strong>'+rp(value)+'</strong></div>').join('')+'</div></section>';}
+function cashExpenseChart(entries){
+ const rows=cashExpenseTrend(entries),count=rows.length;
+ if(!count)return panel('Grafik Penggunaan Dana','<p class="muted">Belum ada penggunaan dana tercatat.</p>');
+ const w=920,h=240,left=70,right=18,top=24,bottom=47;
+ const max=Math.max(...rows.map(r=>r.amount),1),plotW=w-left-right,plotH=h-top-bottom;
+ const money=n=>Number(n).toLocaleString('id-ID');
+ const points=rows.map((row,i)=>({
+  x:left+(count===1?plotW/2:i*plotW/(count-1)),
+  y:top+plotH-(row.amount/max)*plotH,
+  date:row.date,amount:row.amount
+ }));
+ const path=points.map((p,i)=>(i?'L':'M')+p.x.toFixed(2)+' '+p.y.toFixed(2)).join(' ');
+ const dots=points.map(p=>'<circle cx="'+p.x+'" cy="'+p.y+'" r="5" fill="#009b4c" stroke="#fff" stroke-width="2.4"><title>'+
+  e(p.date)+' · '+e(rp(p.amount))+'</title></circle>').join('');
+ const axes='<path d="M'+left+' '+top+'V'+(h-bottom)+'H'+(w-right)+'" fill="none" stroke="#bdd1c3" stroke-width="1.4"/>'+
+  '<text x="'+(left-10)+'" y="'+(top+5)+'" text-anchor="end">'+e(money(max))+'</text>'+
+  '<text x="'+(left-10)+'" y="'+(h-bottom+5)+'" text-anchor="end">0</text>'+
+  '<text x="'+left+'" y="'+(h-12)+'">'+e(rows[0].date)+'</text>'+
+  '<text x="'+(w-right)+'" y="'+(h-12)+'" text-anchor="end">'+e(rows[count-1].date)+'</text>';
+ return panel('Grafik Penggunaan Dana · Line with Markers',
+  '<p class="muted">Total pengeluaran dana per tanggal transaksi. Arahkan pointer pada titik untuk melihat nominal rupiah.</p>'+
+  '<div class="pc-expense-chart" role="img" aria-label="Grafik garis pengeluaran dana per tanggal"><svg viewBox="0 0 '+w+' '+h+'" preserveAspectRatio="xMidYMid meet">'+
+  axes+'<path d="'+path+'" fill="none" stroke="#3f6276" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>'+dots+
+  '</svg></div><div class="pc-expense-chart-summary"><b>'+count+' tanggal transaksi</b><span>Total pengeluaran: '+rp(rows.reduce((a,b)=>a+b.amount,0))+'</span></div>');
+}
 function dashboard(l){
  const last=lastSaturday(localDay()); const posted=M.counts.some(c=>c.report_date===last);const due=last>=M.account.opening_date; const overdue=missingSaturdays(M.account.opening_date,localDay(),M.counts.map(c=>c.report_date));
- return panel('Cash Opname Mingguan','<p>Periode Sabtu: <b>'+e(last)+'</b> · '+(!due?'Belum jatuh tempo':posted?'<span class="good">Sudah dilaporkan</span>':'<span class="danger">Belum dilaporkan</span>')+'</p><p class="muted">Laporan terbaru: '+e(M.counts[0]?.report_date||'Belum ada')+'</p><p>Periode belum dilaporkan: <b>'+overdue.length+'</b></p>')+panel('Penggunaan Dana yang Belum Kembali',activeTable(l));
+ return cashExpenseChart(M.entries)+panel('Cash Opname Mingguan','<p>Periode Sabtu: <b>'+e(last)+'</b> · '+(!due?'Belum jatuh tempo':posted?'<span class="good">Sudah dilaporkan</span>':'<span class="danger">Belum dilaporkan</span>')+'</p><p class="muted">Laporan terbaru: '+e(M.counts[0]?.report_date||'Belum ada')+'</p><p>Periode belum dilaporkan: <b>'+overdue.length+'</b></p>')+panel('Penggunaan Dana yang Belum Kembali',activeTable(l));
 }
 const canEdit=x=>!!M.admin||(grantFor(actor())?.enabled&&(grantFor(actor()).menus||menuKeys).includes(x.kind==='expense'?'monitoring':'refund'));
 const closedEntry=x=>M.counts.some(c=>c.report_date>=x.tx_date);
@@ -159,7 +191,7 @@ function render(){
  else if(M.view==='Administration')body=administration();
  else if(!M.account)body='<div class="warning">Saldo awal belum ditetapkan oleh administrator.</div>';
  else{const l=ledger(M.account.opening_balance,M.entries);if(financeViews.includes(M.view))summary=summaryBar(l);body=({'Dashboard':dashboard,'Monitoring Dana Kas/Petty Cash':monitoring,'Pengembalian Dana':refunds,'Cash Opname':opname,'Rekapitulasi':recap}[M.view]||dashboard)(l);}
- root.innerHTML='<header class="pc-app-header"><div class="pc-brand"><img src="/petty-cash-icon.svg" width="44" height="44" alt=""><div><small style="color:#b5d6c7">WORKFLOW PLANNER / ARF MODULES</small><h1>Petty Cash Management</h1></div></div><div class="toolbar pc-header-tools"><button id="pc-menu-toggle" class="pc-menu-toggle" type="button" aria-expanded="false" aria-controls="pc-sidebar">☰ Menu</button><select id="workspace" aria-label="Workspace">'+M.workspaces.map(w=>opt(w.id,w.name,M.ws)).join('')+'</select><a href="/">Kembali ke Planner</a></div></header>'+'<div class="pc-layout">'+(M.access?'<nav id="pc-sidebar" class="pc-sidebar" aria-label="Navigasi Petty Cash"><div class="pc-nav-label">PETTY CASH MANAGEMENT</div>'+tabs.map(t=>'<button data-tab="'+e(t)+'" class="'+(M.view===t?'active':'')+'">'+navIcon(t)+'<span>'+e(t)+'</span></button>').join('')+(DEMO?'<div class="demo-role"><label>Peran Simulasi<select id="demo-actor">'+M.demoUsers.map(p=>opt(p.id,p.full_name,M.demoActor)).join('')+'</select></label></div>':'')+'</nav>':'')+'<main'+(summary?' class="pc-finance-view"':'')+'>'+summary+(summary?'<div class="pc-content-scroll">':'')+(DEMO?'<div class="warning"><b>MODE SIMULASI — bukan pembukuan asli.</b> Tidak membutuhkan login dan tidak mengirim data ke Supabase. Gunakan data fiktif saja. <button id="reset-demo" type="button">Reset data simulasi</button></div>':'')+(M.error?'<div role="alert" class="error">'+e(M.error)+'</div>':'')+(M.notice?'<div role="status" class="panel good">'+e(M.notice)+'</div>':'') +body+(summary?'</div>':'')+'</main></div><dialog id="pc-dialog" aria-labelledby="pc-dialog-title"></dialog>';
+ root.innerHTML='<header class="pc-app-header"><div class="pc-brand"><img src="/petty-cash-icon.svg" width="44" height="44" alt=""><div><small style="color:#b5d6c7">WORKFLOW PLANNER / ARF MODULES</small><h1>Petty Cash Management</h1></div></div><div class="toolbar pc-header-tools"><button id="pc-menu-toggle" class="pc-menu-toggle" type="button" aria-expanded="false" aria-controls="pc-sidebar">☰ Menu</button><select id="workspace" aria-label="Workspace">'+M.workspaces.map(w=>opt(w.id,w.name,M.ws)).join('')+'</select><label class="pc-module-switch-label">Pindah Modul<select id="pc-module-switch" aria-label="Pilih modul lain"><option value="">Pilih Modul</option>'+moduleChoices(M.accessibleModules,'petty_cash').map(item=>opt(item.href,item.label)).join('')+'</select></label></div></header>'+'<div class="pc-layout">'+(M.access?'<nav id="pc-sidebar" class="pc-sidebar" aria-label="Navigasi Petty Cash"><div class="pc-nav-label">PETTY CASH MANAGEMENT</div>'+tabs.map(t=>'<button data-tab="'+e(t)+'" class="'+(M.view===t?'active':'')+'">'+navIcon(t)+'<span>'+e(t)+'</span></button>').join('')+(DEMO?'<div class="demo-role"><label>Peran Simulasi<select id="demo-actor">'+M.demoUsers.map(p=>opt(p.id,p.full_name,M.demoActor)).join('')+'</select></label></div>':'')+'</nav>':'')+'<main'+(summary?' class="pc-finance-view"':'')+'>'+summary+(summary?'<div class="pc-content-scroll">':'')+(DEMO?'<div class="warning"><b>MODE SIMULASI — bukan pembukuan asli.</b> Tidak membutuhkan login dan tidak mengirim data ke Supabase. Gunakan data fiktif saja. <button id="reset-demo" type="button">Reset data simulasi</button></div>':'')+(M.error?'<div role="alert" class="error">'+e(M.error)+'</div>':'')+(M.notice?'<div role="status" class="panel good">'+e(M.notice)+'</div>':'') +body+(summary?'</div>':'')+'</main></div><dialog id="pc-dialog" aria-labelledby="pc-dialog-title"></dialog>';
  document.getElementById('pc-dialog')?.addEventListener('close',()=>{activeModal='';});if(M.busy)root.querySelectorAll('button,input,select,textarea').forEach(el=>el.disabled=true);
 }
 async function run(fn){if(M.busy)return;M.busy=true;M.error='';M.notice='';root.querySelectorAll('button').forEach(b=>b.disabled=true);try{await fn();closeForm();}catch(err){M.error=err.message||'Permintaan gagal';closeForm();}finally{M.busy=false;render();}}
@@ -175,7 +207,8 @@ root.addEventListener('submit',ev=>{ev.preventDefault();const f=Object.fromEntri
  if(id==='count'){if(!confirm('Simpan Cash Opname dan tutup periode? Transaksi sebelum atau pada tanggal laporan tidak dapat ditambahkan lagi.'))return;const d=Object.fromEntries(denominations.map(x=>[x[0],amount(f['d_'+x[0]])]));await save('pc_counts',{report_date:f.report_date,denominations:d,damaged_cash:amount(f.damaged_cash),stamps:amount(f.stamps),cash_advance:amount(f.cash_advance),advance_name:f.advance_name,advance_purpose:f.advance_purpose,notes:f.notes});}
  });});
 root.addEventListener('input',ev=>{if(ev.target.closest('#count')){const f=Object.fromEntries(new FormData(ev.target.closest('form')));try{document.getElementById('physical').textContent=rp(physicalAmount(Object.fromEntries(denominations.map(x=>[x[0],amount(f['d_'+x[0]])])))+amount(f.damaged_cash));}catch{document.getElementById('physical').textContent='—';}}});
-root.addEventListener('change',ev=>{if(ev.target.id==='demo-actor'&&DEMO){M.demoActor=ev.target.value;render();return;}if(ev.target.id==='workspace'){const w=ev.target.value;run(async()=>{M.ws=w;M.view='Dashboard';await load();});}if(ev.target.id==='from'||ev.target.id==='to'){M[ev.target.id]=ev.target.value;render();}});
+root.addEventListener('change',ev=>{if(ev.target.id==='demo-actor'&&DEMO){M.demoActor=ev.target.value;render();return;}if(ev.target.id==='pc-module-switch'&&ev.target.value){window.location.assign(ev.target.value);return;}
+ if(ev.target.id==='workspace'){const w=ev.target.value;run(async()=>{M.ws=w;M.view='Dashboard';await load();});}if(ev.target.id==='from'||ev.target.id==='to'){M[ev.target.id]=ev.target.value;render();}});
 function csvCell(v){let s=String(v??'');if(/^[=+@\-\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';}
 root.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b||M.busy)return;
  if(b.dataset.editEntry){openEdit(b.dataset.editEntry);return;}
