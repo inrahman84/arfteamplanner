@@ -806,7 +806,7 @@ document.addEventListener('change',async e=>{
 });
 document.addEventListener('input',e=>{if(e.target.closest?.('[data-color-editor]')){updateColorEditor(e.target);return;}if(e.target.id==='commentBody'){S.commentDraft=e.target.value;S.commentCaret=e.target.selectionStart;const sugg=$('#mention-suggestions');if(sugg){sugg.innerHTML=mentionSuggestionMarkup();sugg.hidden=!sugg.innerHTML;}return;}if(e.target.id==='globalSearch'||e.target.id==='mobileSearch'){const mobile=e.target.id==='mobileSearch';const cursor=e.target.selectionStart;S.search=e.target.value;renderContent();if(mobile){const input=$('#mobileSearch');input?.focus();if(input&&cursor!==null)input.setSelectionRange(cursor,cursor);}}});
 document.addEventListener('submit',async e=>{const form=e.target;
- if(form.matches('[data-role-access-form]')){
+ if(form?.matches?.('[data-role-access-form]')){
   e.preventDefault();
   if(!isOwner())return;
   const roleName=form.dataset.role;
