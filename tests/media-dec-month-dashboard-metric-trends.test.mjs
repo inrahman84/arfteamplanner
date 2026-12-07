@@ -116,7 +116,7 @@ test('Review and Feedback has a preview card to inspect before Approve or Revisi
 
 test('Admin master school and account sections span full width, other cards keep their placement',()=>{
  assert.ok(app.includes('<section class="mh-card mh-admin-wide'));
- assert.equal(app.split('<section class="mh-card mh-admin-wide').length-1,2);
+ assert.equal(app.split('<section class="mh-card mh-admin-wide').length-1,3);
  assert.ok(styles.includes('.mh-admin-grid>.mh-admin-wide{grid-column:1 / -1}'));
  assert.ok(app.includes("heading('Target Mingguan'"));
  assert.ok(app.includes('<h3>Guidelines & Assets</h3>'));
