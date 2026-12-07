@@ -262,6 +262,7 @@ function gantt(){const data=scopeTasks(filteredTasks(),'gantt').filter(t=>t.star
 }
 function parseDateSafe(s){return new Date(s+'T12:00:00');}
 function calItem(t){const c=safeColor(S.projects.find(p=>p.id===activeProjectIds(t)[0])?.color||'#3f6276');return `<button class="cal-item" style="border-left:4px solid ${c};background:${c}20;color:#073b2d" data-action="edit-task" data-id="${safe(t.id)}" title="${safe(projectNames(t).join(', ')||'Tanpa Project')} · ${safe(t.title)}">${safe(t.title)}</button>`}
+const CALENDAR_WEEKDAYS=['Senin','Selasa','Rabu','Kamis','Jumat','Sabtu','Minggu'];
 function monthCells(y,m,items,mini=false){
  const first=new Date(y,m,1),offset=(first.getDay()+6)%7,days=new Date(y,m+1,0).getDate();
  const count=Math.ceil((offset+days)/7)*7;
@@ -270,7 +271,7 @@ function monthCells(y,m,items,mini=false){
   const active=items.filter(t=>taskActiveOnDate(t,ds));
   const milestones=active.filter(t=>t.start_date===ds||t.due_date===ds);
   const shown=milestones.slice(0,2),hidden=Math.max(0,active.length-shown.length);
-  return `<div class="cal-cell ${mini?'year-cell':''} ${inside?'':'other'} ${ds===today()?'today':''}" data-action="calendar-day" data-date="${ds}" aria-label="${safe(ds)}, ${active.length} pekerjaan">
+  return `<div class="cal-cell ${mini?'year-cell':''} ${inside?'':'other'} ${d.getDay()===0?'is-sunday':''} ${ds===today()?'today':''}" data-action="calendar-day" data-date="${ds}" aria-label="${safe(ds)}, ${active.length} pekerjaan">
    <div class="cal-date"><span>${d.getDate()}</span>${!mini&&active.length?'<small>'+active.length+' tugas</small>':''}</div>
    ${mini?(active.length?`<span class="year-dot" style="background:${safeColor(S.projects.find(p=>p.id===activeProjectIds(active[0])[0])?.color||'#3f6276')}" title="${active.length} pekerjaan"></span>`:''):
      shown.map(t=>`<button class="cal-item" data-action="edit-task" data-id="${safe(t.id)}" title="${safe((t.start_date===ds?'Mulai':'Tenggat')+' · '+t.title)}"><span class="cal-milestone">${t.start_date===ds?'Mulai':'Tenggat'}</span> ${safe(t.title)}</button>`).join('')+
@@ -283,11 +284,11 @@ function calendar(){
  const y=S.calendarMonth.getFullYear(),m=S.calendarMonth.getMonth(),mode=S.calView,items=filteredTasks();
  const head=pageHead('YOUR SCHEDULE','Calendar','Week, Month, and Year · Click a task to open details.',`<div class="calendar-controls"><button class="btn alt" data-action="cal-prev">${ic('left','sm')}</button><strong>${mode==='Year'?y:mode==='Week'?'Minggu '+dateLabel(isoDate(S.calendarMonth)):MONTHS[m]+' '+y}</strong><button class="btn alt" data-action="cal-next">${ic('right','sm')}</button><button class="btn alt" data-action="cal-today">Today</button><select class="btn alt" data-change="cal-view" aria-label="Calendar view">${['Week','Month','Year'].map(v=>`<option ${v===mode?'selected':''}>${v}</option>`).join('')}</select></div>`);
  let body='';
- if(mode==='Month')body=`<div class="calendar-shell"><div class="calendar-grid">${WEEKDAYS.map(w=>`<div class="cal-weekday">${w}</div>`).join('')}${monthCells(y,m,items)}</div></div>`;
+ if(mode==='Month')body=`<div class="calendar-shell"><div class="calendar-grid">${CALENDAR_WEEKDAYS.map((w,i)=>`<div class="cal-weekday ${i===6?'is-sunday':''}">${w}</div>`).join('')}${monthCells(y,m,items)}</div></div>`;
  else if(mode==='Week'){
   const base=new Date(S.calendarMonth),shift=(base.getDay()+6)%7;const monday=new Date(base);monday.setDate(base.getDate()-shift);
-  body=`<div class="calendar-shell"><div class="week-view">${Array.from({length:7},(_,i)=>{const d=new Date(monday);d.setDate(monday.getDate()+i);const ds=isoDate(d);const due=items.filter(t=>taskActiveOnDate(t,ds));return `<section class="week-col"><div class="week-head ${ds===today()?'today':''}"><b>${WEEKDAYS[i]}</b><span>${dateLabel(ds,true)}</span></div><div class="week-work" data-action="calendar-day" data-date="${ds}">${due.map(calItem).join('')||'<span class="small-text muted">No tasks</span>'}</div></section>`}).join('')}</div></div>`;
- }else body=`<div class="year-cal-grid">${Array.from({length:12},(_,i)=>`<section class="card year-month"><button class="year-month-label" data-action="cal-month" data-month="${i}">${MONTHS[i]} ${y} ${ic('right','sm')}</button><div class="calendar-grid year-grid">${WEEKDAYS.map(w=>`<div class="cal-weekday">${w}</div>`).join('')}${monthCells(y,i,items,true)}</div></section>`).join('')}</div>`;
+  body=`<div class="calendar-shell"><div class="week-view">${Array.from({length:7},(_,i)=>{const d=new Date(monday);d.setDate(monday.getDate()+i);const ds=isoDate(d);const due=items.filter(t=>taskActiveOnDate(t,ds));return `<section class="week-col"><div class="week-head ${i===6?'is-sunday':''} ${ds===today()?'today':''}"><b>${CALENDAR_WEEKDAYS[i]}</b><span>${dateLabel(ds,true)}</span></div><div class="week-work" data-action="calendar-day" data-date="${ds}">${due.map(calItem).join('')||'<span class="small-text muted">No tasks</span>'}</div></section>`}).join('')}</div></div>`;
+ }else body=`<div class="year-cal-grid">${Array.from({length:12},(_,i)=>`<section class="card year-month"><button class="year-month-label" data-action="cal-month" data-month="${i}">${MONTHS[i]} ${y} ${ic('right','sm')}</button><div class="calendar-grid year-grid">${CALENDAR_WEEKDAYS.map((w,i)=>`<div class="cal-weekday ${i===6?'is-sunday':''}">${w}</div>`).join('')}${monthCells(y,i,items,true)}</div></section>`).join('')}</div>`;
  return head+commonToolbar()+body+`<p class="gantt-foot">Work items tampil dari Start Date sampai Due Date (inklusif). Klik tanggal untuk membuat tugas.</p>`;
 }
 function roleAccessMatrix(){
