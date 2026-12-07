@@ -692,3 +692,39 @@
 .role-access-card>.btn{align-self:flex-start;margin-top:auto}
 .member-remove{margin-top:12px;width:100%;white-space:normal;font-size:11px}
 @media(max-width:500px){.role-checkbox-list{grid-template-columns:1fr}}
+
+/* Calendar V3: compact full-name weekday headers and one consistent cell height.
+   A fixed first grid row avoids the excessive blank space previously above week 1. */
+.calendar-grid:not(.year-grid){grid-template-rows:36px;grid-auto-rows:124px}
+.calendar-grid .cal-weekday{display:flex;align-items:center;justify-content:center;min-width:0;height:auto;padding:6px 3px;font-size:11px;line-height:1.15;white-space:nowrap}
+.calendar-grid .cal-weekday.is-sunday{color:#b4232f;background:#fff2f1}
+.calendar-grid .cal-cell.is-sunday:not(.today){background:#fffafa}
+.calendar-grid .cal-cell.is-sunday:not(.today) .cal-date>span{color:#b4232f}
+.week-view .week-col:last-child .week-head,.week-head.is-sunday{color:#b4232f;background:#fff2f1}
+.week-view .week-col:last-child .week-work{background:#fffafa}
+/* Today fills its entire calendar square in green, not only a circular date badge. */
+.calendar-grid .cal-cell.today,.calendar-grid .cal-cell.today.other,.calendar-grid .cal-cell.today.is-sunday{
+ background:#087a45!important;color:#fff!important;border-color:#086b3e;box-shadow:none!important
+}
+.calendar-grid .cal-cell.today:hover{background:#076e3e!important}
+.calendar-grid .cal-cell.today .cal-date{width:100%;height:auto;min-height:17px;margin-bottom:7px;
+ justify-content:space-between;display:flex;background:transparent!important;border-radius:0!important;
+ padding:0;color:#fff!important
+}
+.calendar-grid .cal-cell.today .cal-date>span,.calendar-grid .cal-cell.today .cal-date small{color:#fff!important;opacity:1}
+.calendar-grid .cal-cell.today .cal-item{background:#e8f6ed;color:#0b432a;border:1px solid #bee4cd}
+.calendar-grid .cal-cell.today .cal-more{color:#fff;font-weight:700}
+.calendar-grid .cal-cell.today .cal-more:hover{color:#fff;text-decoration:underline}
+.calendar-grid .cal-cell.today .cal-milestone{color:#096d3a}
+.calendar-grid .cal-cell.today .year-dot{background:#fff!important}
+.year-grid{grid-template-rows:28px;grid-auto-rows:30px}
+.year-grid .cal-weekday{font-size:9px;padding:3px 1px}
+.year-grid .cal-cell.today .cal-date{min-height:0;margin:0}
+@media(max-width:980px){
+ .calendar-grid:not(.year-grid){grid-auto-rows:110px}
+}
+@media(max-width:600px){
+ .calendar-grid:not(.year-grid){grid-template-rows:30px;grid-auto-rows:74px}
+ .calendar-grid .cal-weekday{font-size:clamp(8px,1.9vw,10px);letter-spacing:-.15px;padding:3px 1px}
+ .calendar-grid .cal-cell.today .cal-date{min-height:13px;margin-bottom:3px}
+}
