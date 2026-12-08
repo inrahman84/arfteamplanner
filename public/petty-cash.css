@@ -147,3 +147,19 @@
  .cash-print .pc-manual-signature{min-height:52pt;visibility:hidden}
  .cash-print .pc-digital-actor{color:#333}
 }
+
+/* Monitoring: always-visible approval CTA, with a distinct gated Print button. */
+.pc-monitoring-approval-top{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:stretch;gap:10px}
+.pc-monitor-approval-toggle{display:flex;align-items:center;justify-content:space-between;gap:11px;min-width:0;text-align:left;border:1px solid #a8d2b4;border-radius:10px;padding:11px 13px;background:#e4f3e9;color:#073b2d;cursor:pointer;font-size:12px;font-weight:800}
+.pc-monitor-approval-toggle:hover{background:#d4eedf;border-color:#7bba95}
+.pc-monitor-approval-toggle:focus-visible{outline:3px solid #009b4c;outline-offset:2px}
+.pc-monitor-approval-toggle small{font-size:10px;white-space:nowrap;font-weight:700;padding:4px 7px;border-radius:999px;background:#fff;color:#206840}
+.pc-print-monitor-button{border-radius:10px;white-space:normal;min-height:43px;padding:9px 13px;font-size:12px;font-weight:800}
+.pc-print-monitor-button:not(:disabled){background:#073b2d;color:#fff}
+.pc-print-monitor-button:disabled{opacity:.60;cursor:not-allowed;background:#e4e9e5;color:#6c806f}
+.pc-monitoring-approval #pc-monitor-approval-details[hidden]{display:none!important}
+.pc-monitoring-approval #pc-monitor-approval-details:not([hidden]){padding-top:14px}
+.pc-monitoring-approval-actions{margin:12px 0}
+.pc-monitoring-approval-actions:empty{display:none}
+.pc-monitoring-approval-actions .pc-approval-action{font-weight:800;background:#009b4c;color:white;min-height:40px}
+@media(max-width:700px){.pc-monitoring-approval-top{grid-template-columns:1fr}.pc-monitor-approval-toggle{flex-wrap:wrap}.pc-print-monitor-button{width:100%}}
