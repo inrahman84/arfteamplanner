@@ -260,7 +260,7 @@ const levelOptions=[['','Tanpa Approval'],['officer_id','Disusun oleh — Admin 
 function access(){
  const {active,available}=partitionMembers(M.members,M.grants);
  const cards=active.map(m=>{const p=M.people.find(p=>p.id===m.user_id),g=grantFor(m.user_id),admin=adminMember(m),name=p?.full_name||m.display_name||m.user_id,initials=name.trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase(),allowed=admin?menuKeys:(g?.menus||menuKeys),level=levelOptions.find(x=>x[0]===approvalLevel(m.user_id))?.[1]||'Tanpa Approval';
- return '<article class="pc-user-card"><div class="pc-user-top"><span class="pc-avatar">'+e(initials)+'</span><div class="pc-user-identity"><h3>'+e(name)+'</h3><span class="muted">@'+e(p?.username||'—')+'</span></div><span class="pc-role">'+e(m.role.replaceAll('_',' '))+'</span></div><div class="pc-user-section"><span class="pc-field-label">Menu Akses</span><div class="pc-menu-chips">'+(admin?'<span class="pc-chip pc-chip-all">Seluruh Menu</span>':allowed.map(k=>'<span class="pc-chip">'+e(MENU[menuKeys.indexOf(k)]||k)+'</span>').join(''))+'</div></div><div class="pc-user-section pc-approval-line"><span class="pc-field-label">Tingkat Approval</span><span>'+e(level)+'</span></div><div class="pc-user-actions"><button class="pc-secondary" data-user-action="edit" data-user="'+e(m.user_id)+'">Edit</button>'+(admin?'':'<button class="pc-secondary" data-user-action="grant" data-user="'+e(m.user_id)+'">Berikan Akses</button><button class="pc-danger-outline" data-user-action="delete" data-user="'+e(m.user_id)+'">Hapus</button>')+'</div></article>';}).join('');
+ return '<article class="pc-user-card"><div class="pc-user-top"><span class="pc-avatar">'+e(initials)+'</span><div class="pc-user-identity"><h3>'+e(name)+'</h3><span class="muted">@'+e(p?.username||'—')+'</span><span class="pc-user-job">'+e(userJobTitle(m.user_id)||'Jabatan belum diisi')+'</span></div><span class="pc-role">'+e(m.role.replaceAll('_',' '))+'</span></div><div class="pc-user-section"><span class="pc-field-label">Menu Akses</span><div class="pc-menu-chips">'+(admin?'<span class="pc-chip pc-chip-all">Seluruh Menu</span>':allowed.map(k=>'<span class="pc-chip">'+e(MENU[menuKeys.indexOf(k)]||k)+'</span>').join(''))+'</div></div><div class="pc-user-section pc-approval-line"><span class="pc-field-label">Tingkat Approval</span><span>'+e(level)+'</span></div><div class="pc-user-actions"><button class="pc-secondary" data-user-action="edit" data-user="'+e(m.user_id)+'">Edit</button>'+(admin?'':'<button class="pc-secondary" data-user-action="grant" data-user="'+e(m.user_id)+'">Berikan Akses</button><button class="pc-danger-outline" data-user-action="delete" data-user="'+e(m.user_id)+'">Hapus</button>')+'</div></article>';}).join('');
  return '<section class="panel pc-access-panel"><div class="pc-access-heading"><div><h2>User & Access Management</h2><p class="muted">Kelola akses Petty Cash tanpa mengubah akun WorkFlow Planner.</p></div><button data-user-action="add">+ Tambah Pengguna</button></div><div class="pc-access-stats"><span><b>'+active.length+'</b> Pengguna Aktif</span><span><b>'+available.length+'</b> Anggota Tersedia</span></div><div class="pc-user-grid">'+(cards||'<p class="muted">Belum ada pengguna aktif.</p>')+'</div></section>';
 }
 function openUser(kind,id=''){
@@ -268,8 +268,25 @@ function openUser(kind,id=''){
  const choice=!DEMO&&adding?'<label>Pengguna WorkFlow Planner<select name="existing_id" required><option value="">Pilih Akun</option>'+partitionMembers(M.members,M.grants).available.map(m=>opt(m.user_id,person(m.user_id))).join('')+'</select></label>':'';
  const creds=(DEMO||!adding)?field('full_name','Nama Pengguna','text',p?.full_name||'',DEMO&&kind!=='grant'?'required maxlength="120"':'readonly')+field('username','Username','text',p?.username||'',DEMO&&kind!=='grant'?'required pattern="[a-zA-Z0-9_.-]{3,40}"':'readonly')+'<label>Password Baru <span class="pc-pass"><input name="password" type="password" autocomplete="new-password" '+(DEMO&&kind!=='grant'?'minlength="8" '+(adding?'required':''):'disabled')+'><button type="button" data-toggle-password aria-label="Lihat password">Lihat</button></span><small> '+(DEMO?'Gunakan password fiktif. Tidak disimpan.':'Perubahan password akun dilakukan melalui pengelolaan autentikasi WorkFlow Planner; password lama tidak dapat dilihat.')+'</small></label>':'';
  const menus='<fieldset class="pc-permission"><legend>Menu Akses yang Diberikan</legend>'+menuKeys.map((k,i)=>'<label><input type="checkbox" name="menu_'+k+'" '+(selected.includes(k)?'checked ':'')+(admin?'disabled':'')+'> '+e(MENU[i])+'</label>').join('')+(admin?'<p>Administrator memiliki seluruh akses, termasuk Administration dan User & Access Management.</p>':'')+'</fieldset>';
+ const jobTitleField=field('job_title','Jabatan','text',userJobTitle(id),
+  'maxlength="120" placeholder="Contoh: Kepala Tata Usaha ARF"');
  const level='<label>Tingkat Approval<select name="level">'+levelOptions.map(([v,label])=>opt(v,label,approvalLevel(id))).join('')+'</select><small>Tingkat dapat disimpan satu per satu. Kedua petugas harus tersedia sebelum Cash Opname disusun.</small></label>';
- forms.user={title:adding?'Tambah Pengguna':kind==='grant'?'Berikan Akses':'Edit Pengguna',html:inlineForm('user','<input type="hidden" name="user_id" value="'+e(id)+'"><input type="hidden" name="mode" value="'+e(kind)+'">'+choice+creds+menus+level,'Simpan Pengguna')};showForm('user');
+ forms.user={title:adding?'Tambah Pengguna':kind==='grant'?'Berikan Akses':'Edit Pengguna',html:inlineForm('user','<input type="hidden" name="user_id" value="'+e(id)+'"><input type="hidden" name="mode" value="'+e(kind)+'">'+choice+creds+jobTitleField+menus+level,'Simpan Pengguna')};showForm('user');
+}
+async function saveUserJobTitle(id,jobTitle){
+ const value=String(jobTitle||'').trim();
+ if(value.length>120)throw Error('Jabatan maksimal 120 karakter.');
+ if(DEMO){
+  M.jobTitles=M.jobTitles.filter(row=>row.user_id!==id);
+  M.jobTitles.push({workspace_id:M.ws,user_id:id,job_title:value});
+  persistDemo();return;
+ }
+ const current=M.jobTitles.find(row=>row.user_id===id);
+ if(current)await store.rest('pc_user_titles','PATCH',
+   '?workspace_id=eq.'+q(M.ws)+'&user_id=eq.'+q(id),
+   {job_title:value,updated_at:new Date().toISOString(),updated_by:store.user.id});
+ else await store.rest('pc_user_titles','POST','',
+   {workspace_id:M.ws,user_id:id,job_title:value});
 }
 async function saveUser(f){
  if(!M.admin)throw Error('Hanya administrator yang berwenang.');if([f.full_name,f.username].some(v=>String(v||'').trim().toLowerCase()==='admin'))throw Error('Pengguna generik Admin tidak digunakan pada modul Petty Cash.');
@@ -279,8 +296,11 @@ async function saveUser(f){
  if(f.level==='officer_id'&&existing&&existing.role!=='officer')throw Error('Penyusun harus memiliki role Officer.');
  if(M.counts.some(c=>approvals(c.id).length<2)&&f.level!==approvalLevel(id))throw Error('Selesaikan laporan yang menunggu approval sebelum mengubah petugas.');
  const roles={...(M.approvalRoles||{})};for(const k of keys)if(roles[k]===id)delete roles[k];if(f.level){if(roles[f.level]&&roles[f.level]!==id&&!confirm('Ganti petugas '+levelOptions.find(x=>x[0]===f.level)[1]+' yang sekarang?'))return;roles[f.level]=id;}delete roles.director_id;
- if(DEMO){if(mode!=='grant'){const name=(f.full_name||'').trim(),username=(f.username||'').trim().toLowerCase();if(!name||!username)throw Error('Nama dan username wajib diisi.');if(M.demoUsers.some(p=>p.id!==id&&p.username===username))throw Error('Username sudah digunakan.');const p={id,full_name:name,username,role:existing?.role||'officer'};M.demoUsers=M.demoUsers.filter(x=>x.id!==id).concat(p);M.people=M.demoUsers;M.members=M.demoUsers.map(p=>({user_id:p.id,role:p.role}));}M.grants=M.grants.filter(g=>g.user_id!==id).concat({user_id:id,enabled:true,menus});M.approvalRoles=roles;persistDemo();}
- else{if(!existing)throw Error('Pilih akun WorkFlow Planner yang sudah tersedia.');await store.rpc('pc_set_user_access',{p_workspace:M.ws,p_user:id,p_menus:menus,p_level:f.level||''});await load();}
+ if(DEMO){if(mode!=='grant'){const name=(f.full_name||'').trim(),username=(f.username||'').trim().toLowerCase();if(!name||!username)throw Error('Nama dan username wajib diisi.');if(M.demoUsers.some(p=>p.id!==id&&p.username===username))throw Error('Username sudah digunakan.');const p={id,full_name:name,username,role:existing?.role||'officer'};M.demoUsers=M.demoUsers.filter(x=>x.id!==id).concat(p);M.people=M.demoUsers;M.members=M.demoUsers.map(p=>({user_id:p.id,role:p.role}));}M.grants=M.grants.filter(g=>g.user_id!==id).concat({user_id:id,enabled:true,menus});M.approvalRoles=roles;await saveUserJobTitle(id,f.job_title);persistDemo();}
+ else{if(!existing)throw Error('Pilih akun WorkFlow Planner yang sudah tersedia.');
+  await store.rpc('pc_set_user_access',{p_workspace:M.ws,p_user:id,p_menus:menus,p_level:f.level||''});
+  await saveUserJobTitle(id,f.job_title);
+  await load();}
  M.notice='Pengaturan pengguna disimpan.';
 }
 async function removeUser(id){
