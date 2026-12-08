@@ -1,18 +1,18 @@
 import {store,isConnected} from './store.js';
 import {safe} from './core.js';
-import {ledger,denominations,localDay,lastSaturday,physicalAmount,missingSaturdays,partitionMembers,financeSummary,financeColumnWeights,cashExpenseTrend} from './petty-cash-utils.js';
+import {ledger,denominations,localDay,lastSaturday,physicalAmount,missingSaturdays,partitionMembers,financeSummary,financeColumnWeights,cashExpenseTrend,cashOpnamePrintReconciliation,monitoringPrintLedger,MONITORING_PRINT_COLUMNS} from './petty-cash-utils.js';
 import {moduleChoices} from './module-navigation.js';
 const root=document.getElementById('pc-root');
 const navPaths=['M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z','M3 6h18v14H3zM3 6l14-3 2 3M21 11h-6v5h6','M3 6h18v12H3zM6 9h1m10 6h1M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6','M5 4h14v17H5zM9 4V2h6v2M8 13l3 3 5-6','M3 3h18v18H3zM3 9h18M3 15h18M10 9v12','M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2M12 6a6 6 0 1 0 0 12 6 6 0 1 0 0-12','M9 4a4 4 0 1 0 0 8 4 4 0 1 0 0-8M2 21v-2a7 7 0 0 1 14 0v2m1-15a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5'];
 const navIcon=t=>'<svg class="pc-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(navPaths[[...MENU,'Administration','User & Access Management'].indexOf(t)]||'')+'"/></svg>';
 const DEMO=new URLSearchParams(location.search).get('demo')==='1';
 const DEMO_KEY='arf-petty-cash-sandbox-v1';
-const M={view:'Dashboard',ws:'',workspaces:[],members:[],people:[],grants:[],account:null,entries:[],counts:[],admin:false,access:false,busy:false,error:'',notice:'',from:'',to:'',mediaMembership:null,accessibleModules:[]};
+const M={view:'Dashboard',ws:'',workspaces:[],members:[],people:[],grants:[],account:null,entries:[],counts:[],admin:false,access:false,busy:false,error:'',notice:'',from:'',to:'',mediaMembership:null,accessibleModules:[],monitoringRoles:null,monitorSignoffs:[],monitorDigest:'',monitorFrom:'',monitorTo:''};
 const q=x=>encodeURIComponent(x);
-const stages=['prepared','reviewed'], labels=['Disusun oleh Admin ARF (Officer)','Diperiksa oleh ARF Manager'], keys=['officer_id','manager_id'];
+const stages=['prepared','reviewed'], labels=['Disusun Oleh','Diperiksa Oleh'], keys=['officer_id','manager_id'];
 const configured=()=>keys.every(k=>!!M.approvalRoles?.[k]);
-const demoRoles={officer_id:'demo-officer',manager_id:'demo-admin'},demoNames={'demo-officer':'Admin ARF (Simulasi)','demo-admin':'ARF Manager (Simulasi)','demo-director':'Foundation Director (Simulasi)'};
-M.approvalRoles=null;M.approvals=[];M.demoActor='demo-admin';M.demoUsers=[];
+const demoRoles={officer_id:'demo-officer',manager_id:'demo-admin',external_approver_name:'Direktur Yayasan (Simulasi)',external_approver_title:'Direktur Yayasan'},demoNames={'demo-officer':'Admin ARF (Simulasi)','demo-admin':'ARF Manager (Simulasi)','demo-director':'Foundation Director (Simulasi)'};
+M.approvalRoles=null;M.approvals=[];M.monitoringRoles=null;M.monitorSignoffs=[];M.monitorDigest='';M.demoActor='demo-admin';M.demoUsers=[];
 const actor=()=>DEMO?M.demoActor:store.user?.id;
 const approvals=id=>M.approvals.filter(a=>a.count_id===id&&stages.includes(a.stage)).sort((a,b)=>stages.indexOf(a.stage)-stages.indexOf(b.stage));
 const nextActor=id=>M.approvalRoles?.[keys[approvals(id).length]];
@@ -43,8 +43,8 @@ const noteField=(name,label,value='')=>'<label class="pc-field-full">'+e(label)+
 const get=(table,query='')=>store.rest(table,'GET','?select=*'+query);
 async function all(table,query){let result=[];for(let offset=0;;offset+=500){const rows=await get(table,query+'&limit=500&offset='+offset);result.push(...rows);if(rows.length<500)return result;}}
 function demoSeed(){const day=lastSaturday(localDay());return {account:{opening_date:day,opening_balance:50000000},entries:[{id:'demo-expense',kind:'expense',tx_date:day,created_at:day+'T08:00:00Z',description:'Contoh pengeluaran ATK',amount:2500000,reference:'DEMO-01',notes:'Transaksi simulasi'}],counts:[],grants:[]};}
-function loadDemo(){let d;try{d=JSON.parse(localStorage.getItem(DEMO_KEY));}catch{}d=d||demoSeed();M.ws='demo';M.workspaces=[{id:'demo',name:'ARF Management — SIMULASI'}];M.admin=true;M.access=true;M.members=[{user_id:'demo-admin',role:'super_admin'},{user_id:'demo-officer',role:'officer'}];M.people=[{id:'demo-admin',full_name:'Super Admin (simulasi)'},{id:'demo-officer',full_name:'Petugas Kas (simulasi)'}];Object.assign(M,d);M.demoUsers=d.demoUsers||[{id:'demo-admin',full_name:'ARF Manager (Simulasi)',username:'arf_manager',role:'super_admin'},{id:'demo-officer',full_name:'Admin ARF (Simulasi)',username:'arf_officer',role:'officer'},{id:'demo-director',full_name:'Foundation Director (Simulasi)',username:'foundation_director',role:'officer'}];M.people=M.demoUsers;M.members=M.demoUsers.map(p=>({user_id:p.id,role:p.role}));M.approvalRoles=d.approvalRoles||demoRoles;M.approvals=d.approvals||[];if(!d.grants?.some(g=>g.user_id==='demo-officer'))M.grants.push({user_id:'demo-officer',enabled:true,menus:[...menuKeys]});}
-function persistDemo(){localStorage.setItem(DEMO_KEY,JSON.stringify({account:M.account,entries:M.entries,counts:M.counts,grants:M.grants,approvals:M.approvals,demoUsers:M.demoUsers,approvalRoles:M.approvalRoles}));}
+function loadDemo(){let d;try{d=JSON.parse(localStorage.getItem(DEMO_KEY));}catch{}d=d||demoSeed();M.ws='demo';M.workspaces=[{id:'demo',name:'ARF Management — SIMULASI'}];M.admin=true;M.access=true;M.members=[{user_id:'demo-admin',role:'super_admin'},{user_id:'demo-officer',role:'officer'}];M.people=[{id:'demo-admin',full_name:'Super Admin (simulasi)'},{id:'demo-officer',full_name:'Petugas Kas (simulasi)'}];Object.assign(M,d);M.demoUsers=d.demoUsers||[{id:'demo-admin',full_name:'ARF Manager (Simulasi)',username:'arf_manager',role:'super_admin'},{id:'demo-officer',full_name:'Admin ARF (Simulasi)',username:'arf_officer',role:'officer'},{id:'demo-director',full_name:'Foundation Director (Simulasi)',username:'foundation_director',role:'officer'}];M.people=M.demoUsers;M.members=M.demoUsers.map(p=>({user_id:p.id,role:p.role}));M.approvalRoles=d.approvalRoles||demoRoles;M.approvals=d.approvals||[];M.monitoringRoles=d.monitoringRoles||{prepared_id:'demo-officer',reviewed_id:'demo-admin',external_approver_name:'Direktur Yayasan (Simulasi)',external_approver_title:'Direktur Yayasan'};M.monitorSignoffs=d.monitorSignoffs||[];M.monitorFrom=d.monitorFrom||M.account?.opening_date||lastSaturday(localDay());M.monitorTo=d.monitorTo||localDay();if(!d.grants?.some(g=>g.user_id==='demo-officer'))M.grants.push({user_id:'demo-officer',enabled:true,menus:[...menuKeys]});}
+function persistDemo(){localStorage.setItem(DEMO_KEY,JSON.stringify({account:M.account,entries:M.entries,counts:M.counts,grants:M.grants,approvals:M.approvals,demoUsers:M.demoUsers,approvalRoles:M.approvalRoles,monitoringRoles:M.monitoringRoles,monitorSignoffs:M.monitorSignoffs,monitorFrom:M.monitorFrom,monitorTo:M.monitorTo}));}
 function demoSave(table,p){const now=localDay(),l=ledger(M.account.opening_balance,M.entries);
  if(table==='pc_entries'){
   if(!p.description?.trim()||!Number.isSafeInteger(p.amount)||p.amount<=0||p.tx_date<M.account.opening_date||p.tx_date>now||M.counts.some(c=>c.report_date>=p.tx_date)||M.entries.some(x=>x.tx_date>p.tx_date))throw Error('Tanggal atau nominal transaksi tidak valid / periode ditutup.');
@@ -66,7 +66,7 @@ async function load(){if(DEMO){loadDemo();M.accessibleModules=['planner','petty_
   M.mediaMembership=media[0]||null;
  }catch(error){console.warn('Media access check:',error?.message);}
  M.accessibleModules=['planner','petty_cash',...(M.mediaMembership?['media']:[])];
- M.access=false;M.admin=false;M.account=null;M.entries=[];M.counts=[];M.grants=[];M.members=[];M.people=[];M.approvalRoles=null;M.approvals=[];
+ M.access=false;M.admin=false;M.account=null;M.entries=[];M.counts=[];M.grants=[];M.members=[];M.people=[];M.approvalRoles=null;M.approvals=[];M.monitoringRoles=null;M.monitorSignoffs=[];M.monitorDigest='';
  if(!M.ws)return;
  const filter='&workspace_id=eq.'+q(M.ws);
  const own=await get('workspace_members',filter+'&user_id=eq.'+q(store.user.id));
@@ -75,9 +75,67 @@ async function load(){if(DEMO){loadDemo();M.accessibleModules=['planner','petty_
  M.grants=await get('pc_access',filter);
  M.access=!!own.length&&(M.admin||M.grants.some(g=>g.user_id===store.user.id&&g.enabled));
  if(!M.access)return;
- if(M.admin){M.members=await get('workspace_members',filter);const ids=M.members.map(m=>m.user_id);if(ids.length)M.people=await store.rest('profiles','GET','?select=id,full_name,username&id=in.('+ids.map(q).join(',')+')');const excluded=new Set(M.people.filter(excludedProfile).map(p=>p.id));M.members=M.members.filter(m=>!excluded.has(m.user_id));M.people=M.people.filter(p=>!excluded.has(p.id));}
+ if(M.admin){M.members=await get('workspace_members',filter);const ids=M.members.map(m=>m.user_id);if(ids.length)M.people=await store.rest('profiles','GET','?select=id,full_name,username,job_title&id=in.('+ids.map(q).join(',')+')');const excluded=new Set(M.people.filter(excludedProfile).map(p=>p.id));M.members=M.members.filter(m=>!excluded.has(m.user_id));M.people=M.people.filter(p=>!excluded.has(p.id));}
  M.account=(await get('pc_accounts',filter))[0]||null;
- M.approvalRoles=(await get('pc_approval_roles',filter))[0]||null;if(M.account)[M.entries,M.counts,M.approvals]=await Promise.all([all('pc_entries',filter+'&order=tx_date.asc,created_at.asc,id.asc'),all('pc_counts',filter+'&order=report_date.desc,id.asc'),all('pc_approvals',filter+'&order=created_at.asc,id.asc')]);
+ M.approvalRoles=(await get('pc_approval_roles',filter))[0]||null;
+ M.monitoringRoles=(await get('pc_monitoring_approval_roles',filter))[0]||null;
+ if(M.account){
+  [M.entries,M.counts,M.approvals]=await Promise.all([
+   all('pc_entries',filter+'&order=tx_date.asc,created_at.asc,id.asc'),
+   all('pc_counts',filter+'&order=report_date.desc,id.asc'),
+   all('pc_approvals',filter+'&order=created_at.asc,id.asc')
+  ]);
+  M.monitorFrom=M.monitorFrom||M.account.opening_date;
+  M.monitorTo=M.monitorTo||localDay();
+  await refreshMonitorSignoffs();
+ }
+}
+const monitorPeriod=()=>({
+ from:M.monitorFrom||M.account?.opening_date||localDay(),
+ to:M.monitorTo||localDay()
+});
+async function refreshMonitorSignoffs(){
+ if(!M.account){M.monitorDigest='';M.monitorSignoffs=[];return;}
+ const {from,to}=monitorPeriod();
+ if(from>to)throw Error('Rentang tanggal Monitoring Dana Kas tidak valid.');
+ if((new Date(to+'T00:00:00Z')-new Date(from+'T00:00:00Z'))/86400000>366)
+  throw Error('Rentang Monitoring Dana Kas maksimal 366 hari.');
+ if(DEMO){
+  M.monitorDigest='demo-'+from+'-'+to+'-'+M.entries.length;
+  M.monitorSignoffs=(M.monitorSignoffs||[]).filter(a=>
+   a.date_from===from&&a.date_to===to&&a.fingerprint===M.monitorDigest);
+  return;
+ }
+ M.monitorDigest=await store.rpc('pc_monitoring_fingerprint',{
+  p_workspace:M.ws,p_from:from,p_to:to
+ });
+ M.monitorSignoffs=await get('pc_monitoring_signoffs',
+  '&workspace_id=eq.'+q(M.ws)+'&date_from=eq.'+q(from)+
+  '&date_to=eq.'+q(to)+'&fingerprint=eq.'+q(M.monitorDigest)+'&order=approved_at.asc');
+}
+const monitoringApprovalStage=stage=>(M.monitorSignoffs||[]).find(a=>a.stage===stage&&
+ a.actor_id===(stage==='prepared'?M.monitoringRoles?.prepared_id:M.monitoringRoles?.reviewed_id));
+const personTitle=id=>M.people.find(p=>p.id===id)?.job_title||
+ (id===M.approvalRoles?.officer_id?'Admin ARF (Officer)':
+ id===M.approvalRoles?.manager_id?'ARF Manager':'Petugas');
+const formatApprovalDate=iso=>iso?new Intl.DateTimeFormat('id-ID',{
+ dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Pontianak'
+}).format(new Date(iso))+' WIB':'';
+function digitalStamp(approval){
+ return approval?'<div class="pc-digital-stamp"><strong>Digital Approved</strong><small>'+
+  e(formatApprovalDate(approval.approved_at||approval.created_at))+'</small></div>':
+  '<div class="pc-signature-pending">Belum disetujui secara digital</div>';
+}
+function signatureColumns(prepared,reviewed,manual){
+ const blocks=[
+  {title:'Disusun Oleh',name:prepared?.name,titleRole:prepared?.titleRole,approval:prepared?.approval},
+  {title:'Diperiksa Oleh',name:reviewed?.name,titleRole:reviewed?.titleRole,approval:reviewed?.approval},
+  {title:'Disetujui Oleh',name:manual?.name,titleRole:manual?.titleRole,approval:null,manual:true}
+ ];
+ return '<div class="signatures">'+blocks.map(x=>'<div class="pc-signature-col"><b>'+x.title+'</b>'+
+  (x.manual?'<div class="pc-manual-signature">Tanda tangan manual</div>':digitalStamp(x.approval))+
+  '<b class="pc-signer-name">'+e(x.name||'[Nama Lengkap]')+'</b>'+
+  '<small class="pc-signer-position">'+e(x.titleRole||'[Jabatan]')+'</small></div>').join('')+'</div>';
 }
 const financeViews=['Dashboard','Monitoring Dana Kas/Petty Cash','Pengembalian Dana','Rekapitulasi'];
 function summaryBar(l){const values=financeSummary(M.view,M.account.opening_balance,l,M.from,M.to);return '<section class="pc-finance-summary" aria-label="Ringkasan Keuangan"><div class="pc-summary-heading"><h2>'+e(M.view)+'</h2><span>Ringkasan Keuangan</span></div><div class="pc-summary-grid" style="--pc-kpi-count:'+values.length+'">'+values.map(([label,value])=>'<div class="pc-summary-card"><small>'+e(label)+'</small><strong>'+rp(value)+'</strong></div>').join('')+'</div></section>';}
