@@ -9,7 +9,7 @@ const navPaths=['M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z','M3 6h18v14
 const navIcon=t=>'<svg class="pc-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(navPaths[[...MENU,'Administration','User & Access Management'].indexOf(t)]||'')+'"/></svg>';
 const DEMO=new URLSearchParams(location.search).get('demo')==='1';
 const DEMO_KEY='arf-petty-cash-sandbox-v1';
-const M={view:'Dashboard',ws:'',workspaces:[],members:[],people:[],grants:[],account:null,entries:[],counts:[],admin:false,access:false,busy:false,error:'',notice:'',from:'',to:'',mediaMembership:null,accessibleModules:[],monitoringRoles:null,monitorSignoffs:[],monitorDigest:'',monitorFrom:'',monitorTo:'',monitorApprovalExpanded:false};
+const M={view:'Dashboard',ws:'',workspaces:[],members:[],people:[],grants:[],account:null,entries:[],counts:[],admin:false,access:false,busy:false,error:'',notice:'',from:'',to:'',mediaMembership:null,accessibleModules:[],jobTitles:[],monitoringRoles:null,monitorSignoffs:[],monitorDigest:'',monitorFrom:'',monitorTo:'',monitorApprovalExpanded:false};
 const q=x=>encodeURIComponent(x);
 const stages=['prepared','reviewed'], labels=['Disusun Oleh','Diperiksa Oleh'], keys=['officer_id','manager_id'];
 const configured=()=>keys.every(k=>!!M.approvalRoles?.[k]);
@@ -18,7 +18,14 @@ M.approvalRoles=null;M.approvals=[];M.monitoringRoles=null;M.monitorSignoffs=[];
 const actor=()=>DEMO?M.demoActor:store.user?.id;
 const approvals=id=>M.approvals.filter(a=>a.count_id===id&&stages.includes(a.stage)).sort((a,b)=>stages.indexOf(a.stage)-stages.indexOf(b.stage));
 const nextActor=id=>M.approvalRoles?.[keys[approvals(id).length]];
-const person=id=>DEMO?(M.people.find(p=>p.id===id)?.full_name||demoNames[id]||id):M.people.find(p=>p.id===id)?.full_name||M.members.find(m=>m.user_id===id)?.display_name||id;
+const person=id=>DEMO?(M.people.find(p=>p.id===id)?.full_name||demoNames[id]||id):
+ M.people.find(p=>p.id===id)?.full_name||M.members.find(m=>m.user_id===id)?.display_name||id;
+const userJobTitle=id=>{
+ const saved=M.jobTitles.find(row=>row.user_id===id);
+ return saved?String(saved.job_title||'').trim():
+   M.people.find(p=>p.id===id)?.job_title?.trim()||'';
+};
+const userOptionLabel=id=>person(id)+(userJobTitle(id)?' — '+userJobTitle(id):'');
 const validLink=x=>{try{const u=new URL(x);return u.protocol==='https:'&&!u.username&&!u.password&&!!u.hostname;}catch{return false;}};
 const proof=x=>validLink(x.evidence_url)?'<a href="'+e(x.evidence_url)+'" target="_blank" rel="noopener noreferrer">'+e(x.evidence_name||'Bukti')+'</a>':'—';
 const totals=(credit,saldo,extra='')=>'<div class="pc-totals"><div><small>Total Kredit</small><strong>'+rp(credit)+'</strong></div><div><small>Total Saldo</small><strong>'+rp(saldo)+'</strong></div>'+extra+'</div>';
@@ -45,8 +52,8 @@ const noteField=(name,label,value='')=>'<label class="pc-field-full">'+e(label)+
 const get=(table,query='')=>store.rest(table,'GET','?select=*'+query);
 async function all(table,query){let result=[];for(let offset=0;;offset+=500){const rows=await get(table,query+'&limit=500&offset='+offset);result.push(...rows);if(rows.length<500)return result;}}
 function demoSeed(){const day=lastSaturday(localDay());return {account:{opening_date:day,opening_balance:50000000},entries:[{id:'demo-expense',kind:'expense',tx_date:day,created_at:day+'T08:00:00Z',description:'Contoh pengeluaran ATK',amount:2500000,reference:'DEMO-01',notes:'Transaksi simulasi'}],counts:[],grants:[]};}
-function loadDemo(){let d;try{d=JSON.parse(localStorage.getItem(DEMO_KEY));}catch{}d=d||demoSeed();M.ws='demo';M.workspaces=[{id:'demo',name:'ARF Management — SIMULASI'}];M.admin=true;M.access=true;M.members=[{user_id:'demo-admin',role:'super_admin'},{user_id:'demo-officer',role:'officer'}];M.people=[{id:'demo-admin',full_name:'Super Admin (simulasi)'},{id:'demo-officer',full_name:'Petugas Kas (simulasi)'}];Object.assign(M,d);M.demoUsers=d.demoUsers||[{id:'demo-admin',full_name:'ARF Manager (Simulasi)',username:'arf_manager',role:'super_admin'},{id:'demo-officer',full_name:'Admin ARF (Simulasi)',username:'arf_officer',role:'officer'},{id:'demo-director',full_name:'Foundation Director (Simulasi)',username:'foundation_director',role:'officer'}];M.people=M.demoUsers;M.members=M.demoUsers.map(p=>({user_id:p.id,role:p.role}));M.approvalRoles=d.approvalRoles||demoRoles;M.approvals=d.approvals||[];M.monitoringRoles=d.monitoringRoles||{prepared_id:'demo-officer',reviewed_id:'demo-admin',external_approver_name:'Direktur Yayasan (Simulasi)',external_approver_title:'Direktur Yayasan'};M.monitorSignoffs=d.monitorSignoffs||[];M.monitorFrom=d.monitorFrom||M.account?.opening_date||lastSaturday(localDay());M.monitorTo=d.monitorTo||localDay();if(!d.grants?.some(g=>g.user_id==='demo-officer'))M.grants.push({user_id:'demo-officer',enabled:true,menus:[...menuKeys]});}
-function persistDemo(){localStorage.setItem(DEMO_KEY,JSON.stringify({account:M.account,entries:M.entries,counts:M.counts,grants:M.grants,approvals:M.approvals,demoUsers:M.demoUsers,approvalRoles:M.approvalRoles,monitoringRoles:M.monitoringRoles,monitorSignoffs:M.monitorSignoffs,monitorFrom:M.monitorFrom,monitorTo:M.monitorTo}));}
+function loadDemo(){let d;try{d=JSON.parse(localStorage.getItem(DEMO_KEY));}catch{}d=d||demoSeed();M.ws='demo';M.workspaces=[{id:'demo',name:'ARF Management — SIMULASI'}];M.admin=true;M.access=true;M.members=[{user_id:'demo-admin',role:'super_admin'},{user_id:'demo-officer',role:'officer'}];M.people=[{id:'demo-admin',full_name:'Super Admin (simulasi)'},{id:'demo-officer',full_name:'Petugas Kas (simulasi)'}];Object.assign(M,d);M.demoUsers=d.demoUsers||[{id:'demo-admin',full_name:'ARF Manager (Simulasi)',username:'arf_manager',role:'super_admin'},{id:'demo-officer',full_name:'Admin ARF (Simulasi)',username:'arf_officer',role:'officer'},{id:'demo-director',full_name:'Foundation Director (Simulasi)',username:'foundation_director',role:'officer'}];M.people=M.demoUsers;M.members=M.demoUsers.map(p=>({user_id:p.id,role:p.role}));M.approvalRoles=d.approvalRoles||demoRoles;M.approvals=d.approvals||[];M.jobTitles=d.jobTitles||[];M.monitoringRoles=d.monitoringRoles||{prepared_id:'demo-officer',reviewed_id:'demo-admin',external_approver_name:'Direktur Yayasan (Simulasi)',external_approver_title:'Direktur Yayasan'};M.monitorSignoffs=d.monitorSignoffs||[];M.monitorFrom=d.monitorFrom||M.account?.opening_date||lastSaturday(localDay());M.monitorTo=d.monitorTo||localDay();if(!d.grants?.some(g=>g.user_id==='demo-officer'))M.grants.push({user_id:'demo-officer',enabled:true,menus:[...menuKeys]});}
+function persistDemo(){localStorage.setItem(DEMO_KEY,JSON.stringify({account:M.account,entries:M.entries,counts:M.counts,grants:M.grants,approvals:M.approvals,demoUsers:M.demoUsers,jobTitles:M.jobTitles,approvalRoles:M.approvalRoles,monitoringRoles:M.monitoringRoles,monitorSignoffs:M.monitorSignoffs,monitorFrom:M.monitorFrom,monitorTo:M.monitorTo}));}
 function demoSave(table,p){const now=localDay(),l=ledger(M.account.opening_balance,M.entries);
  if(table==='pc_entries'){
   if(!p.description?.trim()||!Number.isSafeInteger(p.amount)||p.amount<=0||p.tx_date<M.account.opening_date||p.tx_date>now||M.counts.some(c=>c.report_date>=p.tx_date)||M.entries.some(x=>x.tx_date>p.tx_date))throw Error('Tanggal atau nominal transaksi tidak valid / periode ditutup.');
@@ -68,7 +75,7 @@ async function load(){if(DEMO){loadDemo();M.accessibleModules=['planner','petty_
   M.mediaMembership=media[0]||null;
  }catch(error){console.warn('Media access check:',error?.message);}
  M.accessibleModules=['planner','petty_cash',...(M.mediaMembership?['media']:[])];
- M.access=false;M.admin=false;M.account=null;M.entries=[];M.counts=[];M.grants=[];M.members=[];M.people=[];M.approvalRoles=null;M.approvals=[];M.monitoringRoles=null;M.monitorSignoffs=[];M.monitorDigest='';
+ M.access=false;M.admin=false;M.account=null;M.entries=[];M.counts=[];M.grants=[];M.members=[];M.people=[];M.jobTitles=[];M.approvalRoles=null;M.approvals=[];M.monitoringRoles=null;M.monitorSignoffs=[];M.monitorDigest='';
  if(!M.ws)return;
  const filter='&workspace_id=eq.'+q(M.ws);
  const own=await get('workspace_members',filter+'&user_id=eq.'+q(store.user.id));
@@ -78,6 +85,7 @@ async function load(){if(DEMO){loadDemo();M.accessibleModules=['planner','petty_
  M.access=!!own.length&&(M.admin||M.grants.some(g=>g.user_id===store.user.id&&g.enabled));
  if(!M.access)return;
  if(M.admin){M.members=await get('workspace_members',filter);const ids=M.members.map(m=>m.user_id);if(ids.length)M.people=await store.rest('profiles','GET','?select=id,full_name,username,job_title&id=in.('+ids.map(q).join(',')+')');const excluded=new Set(M.people.filter(excludedProfile).map(p=>p.id));M.members=M.members.filter(m=>!excluded.has(m.user_id));M.people=M.people.filter(p=>!excluded.has(p.id));}
+ M.jobTitles=await get('pc_user_titles',filter);
  M.account=(await get('pc_accounts',filter))[0]||null;
  M.approvalRoles=(await get('pc_approval_roles',filter))[0]||null;
  M.monitoringRoles=(await get('pc_monitoring_approval_roles',filter))[0]||null;
@@ -117,9 +125,7 @@ async function refreshMonitorSignoffs(){
 }
 const monitoringApprovalStage=stage=>(M.monitorSignoffs||[]).find(a=>a.stage===stage&&
  a.actor_id===(stage==='prepared'?M.monitoringRoles?.prepared_id:M.monitoringRoles?.reviewed_id));
-const personTitle=id=>M.people.find(p=>p.id===id)?.job_title||
- (id===M.approvalRoles?.officer_id?'Admin ARF (Officer)':
- id===M.approvalRoles?.manager_id?'ARF Manager':'Petugas');
+const personTitle=id=>userJobTitle(id)||'Jabatan belum diisi';
 const formatApprovalDate=iso=>iso?new Intl.DateTimeFormat('id-ID',{
  dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Pontianak'
 }).format(new Date(iso))+' WIB':'';
@@ -130,14 +136,13 @@ function digitalStamp(approval){
 }
 function signatureColumns(prepared,reviewed,manual){
  const blocks=[
-  {title:'Disusun Oleh',name:prepared?.name,titleRole:prepared?.titleRole,approval:prepared?.approval,verifiedName:prepared?.verifiedName},
-  {title:'Diperiksa Oleh',name:reviewed?.name,titleRole:reviewed?.titleRole,approval:reviewed?.approval,verifiedName:reviewed?.verifiedName},
+  {title:'Disusun Oleh',name:prepared?.name,titleRole:prepared?.titleRole,approval:prepared?.approval},
+  {title:'Diperiksa Oleh',name:reviewed?.name,titleRole:reviewed?.titleRole,approval:reviewed?.approval},
   {title:'Disetujui Oleh',name:manual?.name,titleRole:manual?.titleRole,approval:null,manual:true}
  ];
  return '<div class="signatures">'+blocks.map(x=>'<div class="pc-signature-col"><b>'+x.title+'</b>'+
   (x.manual?'<div class="pc-manual-signature" aria-hidden="true"></div>':digitalStamp(x.approval))+
-  (!x.manual&&x.approval&&x.verifiedName&&x.name&&x.verifiedName.trim()!==x.name.trim()?
-   '<small class="pc-digital-actor">Akun yang menyetujui: '+e(x.verifiedName)+'</small>':'')+
+
   '<b class="pc-signer-name">'+e(x.name||'[Nama Lengkap]')+'</b>'+
   '<small class="pc-signer-position">'+e(x.titleRole||'[Jabatan]')+'</small></div>').join('')+'</div>';
 }
@@ -258,7 +263,7 @@ const levelOptions=[['','Tanpa Approval'],['officer_id','Disusun oleh — Admin 
 function access(){
  const {active,available}=partitionMembers(M.members,M.grants);
  const cards=active.map(m=>{const p=M.people.find(p=>p.id===m.user_id),g=grantFor(m.user_id),admin=adminMember(m),name=p?.full_name||m.display_name||m.user_id,initials=name.trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase(),allowed=admin?menuKeys:(g?.menus||menuKeys),level=levelOptions.find(x=>x[0]===approvalLevel(m.user_id))?.[1]||'Tanpa Approval';
- return '<article class="pc-user-card"><div class="pc-user-top"><span class="pc-avatar">'+e(initials)+'</span><div class="pc-user-identity"><h3>'+e(name)+'</h3><span class="muted">@'+e(p?.username||'—')+'</span></div><span class="pc-role">'+e(m.role.replaceAll('_',' '))+'</span></div><div class="pc-user-section"><span class="pc-field-label">Menu Akses</span><div class="pc-menu-chips">'+(admin?'<span class="pc-chip pc-chip-all">Seluruh Menu</span>':allowed.map(k=>'<span class="pc-chip">'+e(MENU[menuKeys.indexOf(k)]||k)+'</span>').join(''))+'</div></div><div class="pc-user-section pc-approval-line"><span class="pc-field-label">Tingkat Approval</span><span>'+e(level)+'</span></div><div class="pc-user-actions"><button class="pc-secondary" data-user-action="edit" data-user="'+e(m.user_id)+'">Edit</button>'+(admin?'':'<button class="pc-secondary" data-user-action="grant" data-user="'+e(m.user_id)+'">Berikan Akses</button><button class="pc-danger-outline" data-user-action="delete" data-user="'+e(m.user_id)+'">Hapus</button>')+'</div></article>';}).join('');
+ return '<article class="pc-user-card"><div class="pc-user-top"><span class="pc-avatar">'+e(initials)+'</span><div class="pc-user-identity"><h3>'+e(name)+'</h3><span class="muted">@'+e(p?.username||'—')+'</span><span class="pc-user-job">'+e(userJobTitle(m.user_id)||'Jabatan belum diisi')+'</span></div><span class="pc-role">'+e(m.role.replaceAll('_',' '))+'</span></div><div class="pc-user-section"><span class="pc-field-label">Menu Akses</span><div class="pc-menu-chips">'+(admin?'<span class="pc-chip pc-chip-all">Seluruh Menu</span>':allowed.map(k=>'<span class="pc-chip">'+e(MENU[menuKeys.indexOf(k)]||k)+'</span>').join(''))+'</div></div><div class="pc-user-section pc-approval-line"><span class="pc-field-label">Tingkat Approval</span><span>'+e(level)+'</span></div><div class="pc-user-actions"><button class="pc-secondary" data-user-action="edit" data-user="'+e(m.user_id)+'">Edit</button>'+(admin?'':'<button class="pc-secondary" data-user-action="grant" data-user="'+e(m.user_id)+'">Berikan Akses</button><button class="pc-danger-outline" data-user-action="delete" data-user="'+e(m.user_id)+'">Hapus</button>')+'</div></article>';}).join('');
  return '<section class="panel pc-access-panel"><div class="pc-access-heading"><div><h2>User & Access Management</h2><p class="muted">Kelola akses Petty Cash tanpa mengubah akun WorkFlow Planner.</p></div><button data-user-action="add">+ Tambah Pengguna</button></div><div class="pc-access-stats"><span><b>'+active.length+'</b> Pengguna Aktif</span><span><b>'+available.length+'</b> Anggota Tersedia</span></div><div class="pc-user-grid">'+(cards||'<p class="muted">Belum ada pengguna aktif.</p>')+'</div></section>';
 }
 function openUser(kind,id=''){
@@ -266,8 +271,25 @@ function openUser(kind,id=''){
  const choice=!DEMO&&adding?'<label>Pengguna WorkFlow Planner<select name="existing_id" required><option value="">Pilih Akun</option>'+partitionMembers(M.members,M.grants).available.map(m=>opt(m.user_id,person(m.user_id))).join('')+'</select></label>':'';
  const creds=(DEMO||!adding)?field('full_name','Nama Pengguna','text',p?.full_name||'',DEMO&&kind!=='grant'?'required maxlength="120"':'readonly')+field('username','Username','text',p?.username||'',DEMO&&kind!=='grant'?'required pattern="[a-zA-Z0-9_.-]{3,40}"':'readonly')+'<label>Password Baru <span class="pc-pass"><input name="password" type="password" autocomplete="new-password" '+(DEMO&&kind!=='grant'?'minlength="8" '+(adding?'required':''):'disabled')+'><button type="button" data-toggle-password aria-label="Lihat password">Lihat</button></span><small> '+(DEMO?'Gunakan password fiktif. Tidak disimpan.':'Perubahan password akun dilakukan melalui pengelolaan autentikasi WorkFlow Planner; password lama tidak dapat dilihat.')+'</small></label>':'';
  const menus='<fieldset class="pc-permission"><legend>Menu Akses yang Diberikan</legend>'+menuKeys.map((k,i)=>'<label><input type="checkbox" name="menu_'+k+'" '+(selected.includes(k)?'checked ':'')+(admin?'disabled':'')+'> '+e(MENU[i])+'</label>').join('')+(admin?'<p>Administrator memiliki seluruh akses, termasuk Administration dan User & Access Management.</p>':'')+'</fieldset>';
+ const jobTitleField=field('job_title','Jabatan','text',userJobTitle(id),
+  'maxlength="120" placeholder="Contoh: Kepala Tata Usaha ARF"');
  const level='<label>Tingkat Approval<select name="level">'+levelOptions.map(([v,label])=>opt(v,label,approvalLevel(id))).join('')+'</select><small>Tingkat dapat disimpan satu per satu. Kedua petugas harus tersedia sebelum Cash Opname disusun.</small></label>';
- forms.user={title:adding?'Tambah Pengguna':kind==='grant'?'Berikan Akses':'Edit Pengguna',html:inlineForm('user','<input type="hidden" name="user_id" value="'+e(id)+'"><input type="hidden" name="mode" value="'+e(kind)+'">'+choice+creds+menus+level,'Simpan Pengguna')};showForm('user');
+ forms.user={title:adding?'Tambah Pengguna':kind==='grant'?'Berikan Akses':'Edit Pengguna',html:inlineForm('user','<input type="hidden" name="user_id" value="'+e(id)+'"><input type="hidden" name="mode" value="'+e(kind)+'">'+choice+creds+jobTitleField+menus+level,'Simpan Pengguna')};showForm('user');
+}
+async function saveUserJobTitle(id,jobTitle){
+ const value=String(jobTitle||'').trim();
+ if(value.length>120)throw Error('Jabatan maksimal 120 karakter.');
+ if(DEMO){
+  M.jobTitles=M.jobTitles.filter(row=>row.user_id!==id);
+  M.jobTitles.push({workspace_id:M.ws,user_id:id,job_title:value});
+  persistDemo();return;
+ }
+ const current=M.jobTitles.find(row=>row.user_id===id);
+ if(current)await store.rest('pc_user_titles','PATCH',
+   '?workspace_id=eq.'+q(M.ws)+'&user_id=eq.'+q(id),
+   {job_title:value,updated_at:new Date().toISOString(),updated_by:store.user.id});
+ else await store.rest('pc_user_titles','POST','',
+   {workspace_id:M.ws,user_id:id,job_title:value});
 }
 async function saveUser(f){
  if(!M.admin)throw Error('Hanya administrator yang berwenang.');if([f.full_name,f.username].some(v=>String(v||'').trim().toLowerCase()==='admin'))throw Error('Pengguna generik Admin tidak digunakan pada modul Petty Cash.');
@@ -277,8 +299,11 @@ async function saveUser(f){
  if(f.level==='officer_id'&&existing&&existing.role!=='officer')throw Error('Penyusun harus memiliki role Officer.');
  if(M.counts.some(c=>approvals(c.id).length<2)&&f.level!==approvalLevel(id))throw Error('Selesaikan laporan yang menunggu approval sebelum mengubah petugas.');
  const roles={...(M.approvalRoles||{})};for(const k of keys)if(roles[k]===id)delete roles[k];if(f.level){if(roles[f.level]&&roles[f.level]!==id&&!confirm('Ganti petugas '+levelOptions.find(x=>x[0]===f.level)[1]+' yang sekarang?'))return;roles[f.level]=id;}delete roles.director_id;
- if(DEMO){if(mode!=='grant'){const name=(f.full_name||'').trim(),username=(f.username||'').trim().toLowerCase();if(!name||!username)throw Error('Nama dan username wajib diisi.');if(M.demoUsers.some(p=>p.id!==id&&p.username===username))throw Error('Username sudah digunakan.');const p={id,full_name:name,username,role:existing?.role||'officer'};M.demoUsers=M.demoUsers.filter(x=>x.id!==id).concat(p);M.people=M.demoUsers;M.members=M.demoUsers.map(p=>({user_id:p.id,role:p.role}));}M.grants=M.grants.filter(g=>g.user_id!==id).concat({user_id:id,enabled:true,menus});M.approvalRoles=roles;persistDemo();}
- else{if(!existing)throw Error('Pilih akun WorkFlow Planner yang sudah tersedia.');await store.rpc('pc_set_user_access',{p_workspace:M.ws,p_user:id,p_menus:menus,p_level:f.level||''});await load();}
+ if(DEMO){if(mode!=='grant'){const name=(f.full_name||'').trim(),username=(f.username||'').trim().toLowerCase();if(!name||!username)throw Error('Nama dan username wajib diisi.');if(M.demoUsers.some(p=>p.id!==id&&p.username===username))throw Error('Username sudah digunakan.');const p={id,full_name:name,username,role:existing?.role||'officer'};M.demoUsers=M.demoUsers.filter(x=>x.id!==id).concat(p);M.people=M.demoUsers;M.members=M.demoUsers.map(p=>({user_id:p.id,role:p.role}));}M.grants=M.grants.filter(g=>g.user_id!==id).concat({user_id:id,enabled:true,menus});M.approvalRoles=roles;await saveUserJobTitle(id,f.job_title);persistDemo();}
+ else{if(!existing)throw Error('Pilih akun WorkFlow Planner yang sudah tersedia.');
+  await store.rpc('pc_set_user_access',{p_workspace:M.ws,p_user:id,p_menus:menus,p_level:f.level||''});
+  await saveUserJobTitle(id,f.job_title);
+  await load();}
  M.notice='Pengaturan pengguna disimpan.';
 }
 async function removeUser(id){
@@ -292,43 +317,42 @@ function administration(){
   '<p>Saldo Awal: <b>'+rp(M.account.opening_balance)+'</b> · '+e(M.account.opening_date)+'</p>':
   form('opening',field('opening_date','Tanggal Saldo Awal','date',localDay(),'required')+
   num('opening_balance','Saldo Awal (Rp)',''),'Tetapkan Saldo Awal'));
- const people=M.members.filter(m=>['super_admin','admin'].includes(m.role)||
-   M.grants.some(g=>g.user_id===m.user_id&&g.enabled));
- const cashOptions=(key,i)=>'<label>'+e(labels[i])+
-  '<select name="'+key+'" required><option value="">Pilih Pengguna</option>'+
-  people.filter(m=>i!==0||m.role==='officer').map(m=>opt(m.user_id,person(m.user_id),M.approvalRoles?.[key])).join('')+
-  '</select></label>';
- const externalFields=(values)=>field('external_approver_name','Disetujui Oleh · Nama Lengkap (tanda tangan manual)',
-  values?.external_approver_name||'','required maxlength="120"')+
-  field('external_approver_title','Disetujui Oleh · Jabatan (tanpa akses aplikasi)',
-  values?.external_approver_title||'','required maxlength="120"');
- const printableNames=values=>
-  field('prepared_print_name','Nama Lengkap · Disusun Oleh (yang tampil di hasil cetak)',
-   values?.prepared_print_name||'','maxlength="120" placeholder="Kosongkan untuk memakai nama akun penyusun"')+
-  field('reviewed_print_name','Nama Lengkap · Diperiksa Oleh (yang tampil di hasil cetak)',
-   values?.reviewed_print_name||'','maxlength="120" placeholder="Kosongkan untuk memakai nama akun pemeriksa"');
+ // Exactly the users with an active Petty Cash grant or workspace admin rights
+ // shown in User & Access Management are eligible as electronic signers.
+ const people=M.members.filter(m=>adminMember(m)||grantFor(m.user_id)?.enabled);
+ const monitoringPeople=people.filter(m=>adminMember(m)||
+  grantFor(m.user_id)?.menus?.includes('monitoring'));
+ const eligibleOptions=(list,selected)=>'<option value="">Pilih Pengguna</option>'+
+  list.map(m=>opt(m.user_id,userOptionLabel(m.user_id),selected)).join('');
+ const roleSelect=(label,name,list,selected)=>'<label>'+label+
+  '<select name="'+name+'" required>'+eligibleOptions(list,selected)+'</select></label>';
+ const offlineFields=values=>
+  field('external_approver_name','Disetujui Oleh · Nama Lengkap',
+   values?.external_approver_name||'','required maxlength="120"')+
+  field('external_approver_title','Disetujui Oleh · Jabatan',
+   values?.external_approver_title||'','required maxlength="120"');
  const cashForm=form('approval-roles',
-  keys.map(cashOptions).join('')+printableNames(M.approvalRoles)+externalFields(M.approvalRoles),
-  'Simpan Petugas Approval Cash Opname');
- const monitoringValues=M.monitoringRoles;
+  roleSelect('Disusun Oleh','officer_id',people.filter(m=>m.role==='officer'),M.approvalRoles?.officer_id)+
+  roleSelect('Diperiksa Oleh','manager_id',people,M.approvalRoles?.manager_id)+
+  offlineFields(M.approvalRoles),'Simpan Petugas Approval Cash Opname');
+ const monitorRoles=M.monitoringRoles;
  const monitoringForm=form('monitoring-roles',
-  '<label>Disusun Oleh<select name="prepared_id" required><option value="">Pilih Pengguna</option>'+
-   people.map(m=>opt(m.user_id,person(m.user_id),monitoringValues?.prepared_id)).join('')+'</select></label>'+
-  '<label>Diperiksa Oleh<select name="reviewed_id" required><option value="">Pilih Pengguna</option>'+
-   people.map(m=>opt(m.user_id,person(m.user_id),monitoringValues?.reviewed_id)).join('')+'</select></label>'+
-  printableNames(monitoringValues)+externalFields(monitoringValues),
-  'Simpan Approval Cetak Monitoring');
+  roleSelect('Disusun Oleh','prepared_id',monitoringPeople,monitorRoles?.prepared_id)+
+  roleSelect('Diperiksa Oleh','reviewed_id',monitoringPeople,monitorRoles?.reviewed_id)+
+  offlineFields(monitorRoles),'Simpan Approval Cetak Monitoring');
+ const signerSummary=(prepared,reviewed,manual,title)=>
+  '<p class="pc-signer-summary"><b>Pengaturan tersimpan:</b> '+
+  'Disusun Oleh: '+e(prepared?userOptionLabel(prepared):'Belum diatur')+
+  ' · Diperiksa Oleh: '+e(reviewed?userOptionLabel(reviewed):'Belum diatur')+
+  ' · Disetujui Oleh: '+e(manual?.external_approver_name||'Belum diatur')+
+  ' ('+e(manual?.external_approver_title||'Jabatan belum diatur')+')</p>';
  return balance+
   panel('Petugas Approval Cash Opname',
-   '<p>Disusun Oleh dan Diperiksa Oleh menggunakan akun aplikasi serta stempel Digital Approved bertanggal. Nama Lengkap pada hasil cetak dapat diisi secara terpisah tanpa mengubah identitas akun yang menyetujui. Disetujui Oleh hanya tercantum nama dan jabatan untuk tanda tangan fisik.</p>'+cashForm+
-   '<p class="muted">Disusun: '+e(person(M.approvalRoles?.officer_id||'Belum diatur'))+
-   ' · Diperiksa: '+e(person(M.approvalRoles?.manager_id||'Belum diatur'))+
-   ' · Disetujui (manual): '+e(M.approvalRoles?.external_approver_name||'Belum diatur')+'</p>')+
+   '<p class="muted">Pilih Disusun Oleh dan Diperiksa Oleh dari pengguna aktif di User & Access Management. Nama dan Jabatan pada cetakan diambil dari data pengguna. Disetujui Oleh cukup Nama Lengkap dan Jabatan tanpa akun aplikasi.</p>'+
+   cashForm+signerSummary(M.approvalRoles?.officer_id,M.approvalRoles?.manager_id,M.approvalRoles))+
   panel('Approval Cetak Monitoring Dana Kas',
-   '<p>Atur tiga penandatangan. Dua tahap pertama merupakan persetujuan elektronik dengan tanggal; pihak Disetujui Oleh menandatangani dokumen cetak secara manual tanpa akses aplikasi.</p>'+monitoringForm+
-   '<p class="muted">Disusun: '+e(person(monitoringValues?.prepared_id||'Belum diatur'))+
-   ' · Diperiksa: '+e(person(monitoringValues?.reviewed_id||'Belum diatur'))+
-   ' · Disetujui (manual): '+e(monitoringValues?.external_approver_name||'Belum diatur')+'</p>');
+   '<p class="muted">Pilih dua pengguna dengan akses Monitoring Dana Kas untuk persetujuan digital; Disetujui Oleh hanya dicetak sebagai tanda tangan manual. Data akan tetap ditampilkan saat Administration dibuka kembali.</p>'+
+   monitoringForm+signerSummary(monitorRoles?.prepared_id,monitorRoles?.reviewed_id,monitorRoles));
 }
 function invokePettyPrint(report){
  const node=document.createElement('div');node.id='pc-print-area';node.innerHTML=report;
@@ -351,10 +375,10 @@ function printMonitoring(){
  const bodies=rec.rows.map(item=>row([item.no,item.date,item.description,rp(item.debit),
   rp(item.credit),rp(item.balance),item.notes||'—'])).join('');
  const sig=signatureColumns(
-  {name:role.prepared_print_name?.trim()||prepared?.actor_name||person(role.prepared_id||''),
-   verifiedName:prepared?.actor_name,titleRole:personTitle(role.prepared_id),approval:prepared},
-  {name:role.reviewed_print_name?.trim()||reviewed?.actor_name||person(role.reviewed_id||''),
-   verifiedName:reviewed?.actor_name,titleRole:personTitle(role.reviewed_id),approval:reviewed},
+  {name:prepared?.actor_name||person(role.prepared_id||''),
+   titleRole:personTitle(prepared?.actor_id||role.prepared_id),approval:prepared},
+  {name:reviewed?.actor_name||person(role.reviewed_id||''),
+   titleRole:personTitle(reviewed?.actor_id||role.reviewed_id),approval:reviewed},
   {name:role.external_approver_name,titleRole:role.external_approver_title});
  const pending=!(prepared&&reviewed);
  const report='<div class="cash-print monitoring-print">'+
@@ -382,10 +406,8 @@ function printCash(c){const a=approvals(c.id);if(a.length!==2)return;
  const d=c.denominations||{},f=n=>Number(n||0).toLocaleString('id-ID'),row=x=>'<tr>'+x.map(v=>'<td>'+v+'</td>').join('')+'</tr>',date=new Intl.DateTimeFormat('id-ID',{dateStyle:'long',timeZone:'UTC'}).format(new Date(c.report_date+'T00:00:00Z'));
  const report='<div class="cash-print"><div class="print-heading"><img class="arf-print-logo" src="'+ARF_PRINT_LOGO_SRC+'" alt="Abdul Rasyid Foundation"><h2>LAPORAN CASH OPNAME</h2><b>TANGGAL : '+e(date)+'</b>'+(DEMO?'<p>SIMULASI — BUKAN DOKUMEN RESMI</p>':'')+'</div><p>Pada hari ini tanggal '+e(date)+' telah dilakukan cash opname KAS di Kantor Pusat. Adapun laporan cash opname di bawah ini adalah:</p><h3>1 &nbsp; SALDO AWAL</h3><table class="summary"><tbody>'+row(['Saldo Awal',rp(M.account.opening_balance)])+row(['Pengeluaran Neto (Belum Dikembalikan)',rp(recon.netForPhysicalSummary)])+row(['Saldo Akhir',rp(recon.endingPhysicalSummary)])+'</tbody></table><h3>2 &nbsp; SALDO MENURUT FISIK</h3><table><thead><tr><th>No.</th><th colspan="5">Nilai Nominal</th><th>Jumlah (Rp)</th></tr></thead><tbody>'+denominations.map(([key],i)=>row([i+1,'Pecahan',f(key.split('_')[0]),i<8?'Kertas':'Logam',f(d[key]),i<8?'Lbr':'Logam',f(Number(key.split('_')[0])*Number(d[key]||0))])).join('')+'<tr><th colspan="6">Total Pecahan</th><th>'+f(physicalAmount(d))+'</th></tr></tbody></table><table><tbody>'+row(['14','Jumlah Uang Rusak',f(c.damaged_cash)])+row(['15','Materai (Nonkas)',f(c.stamps)])+'</tbody></table><h3>16 &nbsp; Kasbon</h3><table><thead><tr><th>Tgl.</th><th>Nama</th><th>Keperluan Cash Bon</th><th>Jumlah (Rp)</th></tr></thead><tbody>'+row([e(c.report_date),e(c.advance_name||'—'),e(c.advance_purpose||'—'),f(c.cash_advance)])+'<tr><th colspan="3">Total Kasbon</th><th>'+f(c.cash_advance)+'</th></tr></tbody></table><table><thead><tr><th colspan="2">Yang Masih Dalam Proses Reimbursement (Informasi Nonkas)</th></tr></thead><tbody>'+(l.active.length?l.active.map(x=>row([e(x.description),f(x.remaining)])).join(''):row(['—','0']))+'<tr><th>Total Outstanding</th><th>'+f(l.outstanding)+'</th></tr></tbody></table><table class="summary"><tbody>'+row(['TOTAL FISIK CASH OPNAME',rp(c.physical_total)])+row(['SALDO MENURUT BUKU KAS HARIAN',rp(monitoringSaldo)])+row(['SELISIH (+/-)',rp(recon.difference)])+'</tbody></table>'+
  signatureColumns(
-  {name:M.approvalRoles?.prepared_print_name?.trim()||a[0].actor_name,
-   verifiedName:a[0].actor_name,titleRole:personTitle(a[0].actor_id),approval:a[0]},
-  {name:M.approvalRoles?.reviewed_print_name?.trim()||a[1].actor_name,
-   verifiedName:a[1].actor_name,titleRole:personTitle(a[1].actor_id),approval:a[1]},
+  {name:a[0].actor_name,titleRole:personTitle(a[0].actor_id),approval:a[0]},
+  {name:a[1].actor_name,titleRole:personTitle(a[1].actor_id),approval:a[1]},
   {name:M.approvalRoles?.external_approver_name,titleRole:M.approvalRoles?.external_approver_title}
  )+'</div>';
  invokePettyPrint(report);}
@@ -428,12 +450,8 @@ root.addEventListener('submit',ev=>{ev.preventDefault();const f=Object.fromEntri
   if(!external_approver_name||!external_approver_title||
     external_approver_name.length>120||external_approver_title.length>120)
    throw Error('Isi Nama Lengkap dan Jabatan Disetujui Oleh, maksimal 120 karakter.');
-  const prepared_print_name=String(f.prepared_print_name||'').trim();
-  const reviewed_print_name=String(f.reviewed_print_name||'').trim();
-  if(prepared_print_name.length>120||reviewed_print_name.length>120)
-   throw Error('Nama Lengkap penandatangan maksimal 120 karakter.');
   const data={...Object.fromEntries(keys.map(k=>[k,f[k]])),
-   prepared_print_name,reviewed_print_name,external_approver_name,external_approver_title};
+   external_approver_name,external_approver_title};
   if(DEMO){M.approvalRoles={...M.approvalRoles,...data};persistDemo();}
   else{
    if(M.approvalRoles)await store.rest('pc_approval_roles','PATCH','?workspace_id=eq.'+q(M.ws),data);
@@ -452,12 +470,7 @@ root.addEventListener('submit',ev=>{ev.preventDefault();const f=Object.fromEntri
   if(!external_approver_name||!external_approver_title||
     external_approver_name.length>120||external_approver_title.length>120)
    throw Error('Isi Nama Lengkap dan Jabatan pihak Disetujui Oleh.');
-  const prepared_print_name=String(f.prepared_print_name||'').trim();
-  const reviewed_print_name=String(f.reviewed_print_name||'').trim();
-  if(prepared_print_name.length>120||reviewed_print_name.length>120)
-   throw Error('Nama Lengkap penandatangan maksimal 120 karakter.');
-  const data={prepared_id,reviewed_id,prepared_print_name,reviewed_print_name,
-   external_approver_name,external_approver_title};
+  const data={prepared_id,reviewed_id,external_approver_name,external_approver_title};
   if(DEMO){M.monitoringRoles=data;persistDemo();}
   else{
    if(M.monitoringRoles)await store.rest('pc_monitoring_approval_roles','PATCH','?workspace_id=eq.'+q(M.ws),data);
