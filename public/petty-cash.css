@@ -131,3 +131,10 @@
  .monitoring-print .pc-monitoring-print-table td:last-child{text-align:left!important}
  .monitoring-print .pc-monitoring-print-totals{page-break-inside:avoid}
 }
+
+/* Two authenticated steps followed by the third offline-only signatory. */
+.pc-steps{grid-template-columns:repeat(3,minmax(0,1fr))}
+.pc-manual-approval-step{border:1px solid #d8dfd8;border-radius:8px;padding:12px;background:#f8faf8;color:#254d39;min-width:0}
+.pc-manual-approval-step b{font-size:12px}
+.pc-manual-approval-step small{display:block;margin-top:6px;font-size:11px;line-height:1.5;overflow-wrap:anywhere}
+@media(max-width:750px){.pc-steps{grid-template-columns:minmax(0,1fr)}}
