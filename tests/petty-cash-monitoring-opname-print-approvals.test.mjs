@@ -76,14 +76,43 @@ test('Monitoring print has exactly No, Tanggal, Uraian, Debit, Kredit, Saldo, Ke
  assert.equal(filtered.bookBalance,45000000);
 });
 
-test('Cash print uses physical reconciled net and dated ledger saldo; no misleading generic note',()=>{
- assert.ok(app.includes("rp(recon.netForPhysicalSummary)"));
- assert.ok(app.includes("rp(recon.endingPhysicalSummary)"));
- assert.ok(app.includes("rp(recon.book)"));
- assert.ok(app.includes("cashOpnamePrintReconciliation(M.account.opening_balance,l,c)"));
- assert.ok(app.includes("Selisih kas fisik yang belum dibukukan:"));
- assert.ok(app.includes("!/^dana sudah sesuai dengan balance"));
- assert.ok(!app.includes("Keterangan: '+e(c.notes||'—')"));
+test('Cash print takes Saldo Menurut Buku Kas Harian from current Monitoring Total Saldo',()=>{
+ const cash=app.slice(app.indexOf('function printCash(c){'),app.indexOf('function render(){'));
+ assert.ok(cash.includes("const l=ledger(M.account.opening_balance,M.entries);"));
+ assert.ok(cash.includes("financeSummary('Monitoring Dana Kas/Petty Cash'"));
+ assert.ok(cash.includes("rp(monitoringSaldo)"));
+ assert.ok(cash.includes("rp(recon.netForPhysicalSummary)"));
+ assert.ok(cash.includes("rp(recon.endingPhysicalSummary)"));
+ assert.ok(cash.includes("rp(recon.difference)"));
+ assert.ok(cash.includes("f(l.outstanding)"));
+ assert.ok(cash.includes("cashOpnamePrintReconciliation(M.account.opening_balance,l,c)"));
+ assert.ok(!cash.includes('Selisih kas fisik yang belum dibukukan:'));
+ assert.ok(!cash.includes('Catatan rekonsiliasi:'));
+ assert.ok(!cash.includes('c.notes'));
+ assert.ok(!cash.includes('Tanda tangan manual'));
+ assert.ok(!cash.includes('pc-reconciliation-warning'));
+ assert.ok(!cash.includes('M.entries.filter(x=>x.tx_date<=c.report_date)'));
+});
+
+test('Rp35.362.500 live Monitoring balance is used while historic signed Cash Opname is unchanged',()=>{
+ const opening=50000000;
+ const recent=[
+  tx('exp1','expense',40000000,'2026-11-24'),
+  tx('exp2','expense',8077500,'2026-11-27'),
+  tx('refund','refund',33440000,'2026-12-02','exp1')
+ ];
+ const latest=ledger(opening,recent);
+ assert.equal(latest.balance,35362500);
+ const monitoringTotal=latest.balance;
+ const oldCount={report_date:'2026-01-03',book_balance:50000000,physical_total:35362500,
+  difference:-14637500,pending_reimbursement:0};
+ const summary=cashOpnamePrintReconciliation(opening,latest,oldCount);
+ assert.equal(summary.book,monitoringTotal);
+ assert.equal(summary.netForPhysicalSummary,14637500);
+ assert.equal(summary.endingPhysicalSummary,35362500);
+ assert.equal(summary.difference,0);
+ assert.equal(oldCount.book_balance,50000000,'Existing signed record remains unchanged');
+ assert.equal(oldCount.difference,-14637500,'Historical difference remains intact for audit');
 });
 
 test('Three Cash Opname signers: two actual signed digital stamps plus manual third',()=>{
@@ -99,7 +128,8 @@ test('Three Cash Opname signers: two actual signed digital stamps plus manual th
  assert.ok(app.includes("external_approver_name"));
  assert.ok(app.includes("external_approver_title"));
  assert.ok(css.includes('.cash-print .signatures{display:grid;grid-template-columns:repeat(3'));
- assert.ok(css.includes('Tanda tangan manual')||app.includes('Tanda tangan manual'));
+ assert.ok(app.includes('pc-manual-signature" aria-hidden="true"></div>'));
+ assert.ok(css.includes('.cash-print .pc-manual-signature{min-height:52pt;visibility:hidden'));
 });
 
 test('Monitoring approval settings require two logged-in actors and an external manual approver',()=>{
@@ -127,6 +157,27 @@ test('Monitoring approval signatures are genuine and bound to current report fin
  assert.ok(app.includes("monitoringApprovalStage('reviewed')"));
  assert.ok(app.includes("M.monitorDigest=await store.rpc('pc_monitoring_fingerprint'"));
  assert.ok(app.includes('BELUM LENGKAP PERSETUJUAN DIGITAL'));
+});
+
+test('Administration accepts separate editable names for Cash and Monitoring with verified actor retained',()=>{
+ const admin=app.slice(app.indexOf('function administration(){'),app.indexOf('function invokePettyPrint(',app.indexOf('function administration(){')));
+ assert.ok(admin.includes("field('prepared_print_name'"));
+ assert.ok(admin.includes("field('reviewed_print_name'"));
+ assert.ok(admin.includes("printableNames(M.approvalRoles)"));
+ assert.ok(admin.includes("printableNames(monitoringValues)"));
+ assert.ok(app.includes("verifiedName:a[0].actor_name"));
+ assert.ok(app.includes("verifiedName:a[1].actor_name"));
+ assert.ok(app.includes("verifiedName:prepared?.actor_name"));
+ assert.ok(app.includes("verifiedName:reviewed?.actor_name"));
+ assert.ok(app.includes('Akun yang menyetujui:'));
+ assert.ok(app.includes("prepared_print_name=String(f.prepared_print_name||'').trim()"));
+ assert.ok(app.includes("reviewed_print_name=String(f.reviewed_print_name||'').trim()"));
+ const sqlNames=readFileSync(new URL('../sql/20261208_petty_print_signer_names.sql',import.meta.url),'utf8');
+ assert.ok(sqlNames.includes('ALTER TABLE public.pc_approval_roles'));
+ assert.ok(sqlNames.includes('ALTER TABLE public.pc_monitoring_approval_roles'));
+ assert.ok(sqlNames.includes('prepared_print_name'));
+ assert.ok(sqlNames.includes('reviewed_print_name'));
+ assert.ok(!sqlNames.includes('actor_name='));
 });
 
 test('Monitoring print only renders 7 transaction fields and official summary/signers outside table',()=>{
