@@ -280,8 +280,13 @@ function administration(){
   values?.external_approver_name||'','required maxlength="120"')+
   field('external_approver_title','Disetujui Oleh · Jabatan (tanpa akses aplikasi)',
   values?.external_approver_title||'','required maxlength="120"');
+ const printableNames=values=>
+  field('prepared_print_name','Nama Lengkap · Disusun Oleh (yang tampil di hasil cetak)',
+   values?.prepared_print_name||'','maxlength="120" placeholder="Kosongkan untuk memakai nama akun penyusun"')+
+  field('reviewed_print_name','Nama Lengkap · Diperiksa Oleh (yang tampil di hasil cetak)',
+   values?.reviewed_print_name||'','maxlength="120" placeholder="Kosongkan untuk memakai nama akun pemeriksa"');
  const cashForm=form('approval-roles',
-  keys.map(cashOptions).join('')+externalFields(M.approvalRoles),
+  keys.map(cashOptions).join('')+printableNames(M.approvalRoles)+externalFields(M.approvalRoles),
   'Simpan Petugas Approval Cash Opname');
  const monitoringValues=M.monitoringRoles;
  const monitoringForm=form('monitoring-roles',
@@ -289,10 +294,11 @@ function administration(){
    people.map(m=>opt(m.user_id,person(m.user_id),monitoringValues?.prepared_id)).join('')+'</select></label>'+
   '<label>Diperiksa Oleh<select name="reviewed_id" required><option value="">Pilih Pengguna</option>'+
    people.map(m=>opt(m.user_id,person(m.user_id),monitoringValues?.reviewed_id)).join('')+'</select></label>'+
-  externalFields(monitoringValues),'Simpan Approval Cetak Monitoring');
+  printableNames(monitoringValues)+externalFields(monitoringValues),
+  'Simpan Approval Cetak Monitoring');
  return balance+
   panel('Petugas Approval Cash Opname',
-   '<p>Disusun Oleh dan Diperiksa Oleh menggunakan akun aplikasi serta stempel Digital Approved bertanggal. Disetujui Oleh cukup Nama Lengkap dan Jabatan untuk tanda tangan manual; tidak memperoleh akses login.</p>'+cashForm+
+   '<p>Disusun Oleh dan Diperiksa Oleh menggunakan akun aplikasi serta stempel Digital Approved bertanggal. Nama Lengkap pada hasil cetak dapat diisi secara terpisah tanpa mengubah identitas akun yang menyetujui. Disetujui Oleh hanya tercantum nama dan jabatan untuk tanda tangan fisik.</p>'+cashForm+
    '<p class="muted">Disusun: '+e(person(M.approvalRoles?.officer_id||'Belum diatur'))+
    ' · Diperiksa: '+e(person(M.approvalRoles?.manager_id||'Belum diatur'))+
    ' · Disetujui (manual): '+e(M.approvalRoles?.external_approver_name||'Belum diatur')+'</p>')+
@@ -400,8 +406,12 @@ root.addEventListener('submit',ev=>{ev.preventDefault();const f=Object.fromEntri
   if(!external_approver_name||!external_approver_title||
     external_approver_name.length>120||external_approver_title.length>120)
    throw Error('Isi Nama Lengkap dan Jabatan Disetujui Oleh, maksimal 120 karakter.');
+  const prepared_print_name=String(f.prepared_print_name||'').trim();
+  const reviewed_print_name=String(f.reviewed_print_name||'').trim();
+  if(prepared_print_name.length>120||reviewed_print_name.length>120)
+   throw Error('Nama Lengkap penandatangan maksimal 120 karakter.');
   const data={...Object.fromEntries(keys.map(k=>[k,f[k]])),
-   external_approver_name,external_approver_title};
+   prepared_print_name,reviewed_print_name,external_approver_name,external_approver_title};
   if(DEMO){M.approvalRoles={...M.approvalRoles,...data};persistDemo();}
   else{
    if(M.approvalRoles)await store.rest('pc_approval_roles','PATCH','?workspace_id=eq.'+q(M.ws),data);
@@ -420,7 +430,12 @@ root.addEventListener('submit',ev=>{ev.preventDefault();const f=Object.fromEntri
   if(!external_approver_name||!external_approver_title||
     external_approver_name.length>120||external_approver_title.length>120)
    throw Error('Isi Nama Lengkap dan Jabatan pihak Disetujui Oleh.');
-  const data={prepared_id,reviewed_id,external_approver_name,external_approver_title};
+  const prepared_print_name=String(f.prepared_print_name||'').trim();
+  const reviewed_print_name=String(f.reviewed_print_name||'').trim();
+  if(prepared_print_name.length>120||reviewed_print_name.length>120)
+   throw Error('Nama Lengkap penandatangan maksimal 120 karakter.');
+  const data={prepared_id,reviewed_id,prepared_print_name,reviewed_print_name,
+   external_approver_name,external_approver_title};
   if(DEMO){M.monitoringRoles=data;persistDemo();}
   else{
    if(M.monitoringRoles)await store.rest('pc_monitoring_approval_roles','PATCH','?workspace_id=eq.'+q(M.ws),data);
