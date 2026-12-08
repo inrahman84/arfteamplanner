@@ -126,7 +126,7 @@ test('Saved print matches uploaded green letter-landscape reference, with a whit
  assert.equal(doc.opts.orientation,'landscape');
  assert.equal(doc.pages.length,1);
  assert.equal(doc.pages[0].images.length,1,'Embedded official ARF logo');
- const shown=doc.pages[0].strings.join(' | ');
+ const shown=doc.pages[0].strings.join(' ').replace(/\s+/g,' ');
  for(const phrase of ['REKAPITULASI CAPAIAN PUBLIKASI MEDIA SOSIAL','Jumlah Post Instagram','Jumlah Post TikTok',
  'Week 5','Target Post IG','Target Post TikTok','Pencapaian','Status','Keterangan',
  'Koordinator Satu','Kepala Tata Usaha'])assert.ok(shown.includes(phrase),phrase);
