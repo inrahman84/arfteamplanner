@@ -97,11 +97,16 @@ export function buildMediaRecap({from,to,schools=[],contents=[],publications=[],
   const score=mediaDateRangeScore(entity.id,from,to,
    posts.map(p=>({...p,school_id:entity.id})),targets);
   const goal=score.quotaIG+score.quotaTT;
-  const percent=goal?Math.round((score.ig+score.tt)/goal*100):null;
+  const exactPct=goal?(score.ig+score.tt)/goal*100:null;
+  // Do not round 99.96% up to a misleading 100% or a slight surplus down
+  // to 100%; status is based on the unrounded ratio.
+  const percent=exactPct===null?null:exactPct<100?
+   Math.floor(exactPct*10)/10:exactPct>100?
+   Math.ceil(exactPct*10)/10:100;
   return {school:entity.name,regional:entity.regional,pic,
    igWeeks,ttWeeks,ig:score.ig,tt:score.tt,
    targetIG:score.quotaIG,targetTT:score.quotaTT,
-   percentage:percent,status:recapStatus(percent),
+   percentage:percent,status:recapStatus(exactPct),
    note:recapNote(score.ig,score.tt,score.quotaIG,score.quotaTT)};
  });
  return {title:REPORT_NAME,from,to,weeks,rows};
