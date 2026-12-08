@@ -77,9 +77,9 @@ test('Monitoring print has exactly No, Tanggal, Uraian, Debit, Kredit, Saldo, Ke
 });
 
 test('Cash print uses physical reconciled net and dated ledger saldo; no misleading generic note',()=>{
- assert.ok(app.includes("f(recon.netForPhysicalSummary)"));
- assert.ok(app.includes("f(recon.endingPhysicalSummary)"));
- assert.ok(app.includes("f(recon.book)"));
+ assert.ok(app.includes("rp(recon.netForPhysicalSummary)"));
+ assert.ok(app.includes("rp(recon.endingPhysicalSummary)"));
+ assert.ok(app.includes("rp(recon.book)"));
  assert.ok(app.includes("cashOpnamePrintReconciliation(M.account.opening_balance,l,c)"));
  assert.ok(app.includes("Selisih kas fisik yang belum dibukukan:"));
  assert.ok(app.includes("!/^dana sudah sesuai dengan balance"));
@@ -91,6 +91,8 @@ test('Three Cash Opname signers: two actual signed digital stamps plus manual th
  assert.ok(app.includes('Disusun Oleh'));
  assert.ok(app.includes('Diperiksa Oleh'));
  assert.ok(app.includes('Disetujui Oleh'));
+ assert.ok(app.includes('pc-manual-approval-step'));
+ assert.ok(app.includes('Disetujui Oleh (Manual)'));
  assert.ok(app.includes('Digital Approved'));
  assert.ok(!app.includes('Persetujuan Elektronik'));
  assert.ok(app.includes('formatApprovalDate(approval.approved_at||approval.created_at)'));
