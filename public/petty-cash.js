@@ -447,12 +447,8 @@ root.addEventListener('submit',ev=>{ev.preventDefault();const f=Object.fromEntri
   if(!external_approver_name||!external_approver_title||
     external_approver_name.length>120||external_approver_title.length>120)
    throw Error('Isi Nama Lengkap dan Jabatan Disetujui Oleh, maksimal 120 karakter.');
-  const prepared_print_name=String(f.prepared_print_name||'').trim();
-  const reviewed_print_name=String(f.reviewed_print_name||'').trim();
-  if(prepared_print_name.length>120||reviewed_print_name.length>120)
-   throw Error('Nama Lengkap penandatangan maksimal 120 karakter.');
   const data={...Object.fromEntries(keys.map(k=>[k,f[k]])),
-   prepared_print_name,reviewed_print_name,external_approver_name,external_approver_title};
+   external_approver_name,external_approver_title};
   if(DEMO){M.approvalRoles={...M.approvalRoles,...data};persistDemo();}
   else{
    if(M.approvalRoles)await store.rest('pc_approval_roles','PATCH','?workspace_id=eq.'+q(M.ws),data);
@@ -471,12 +467,7 @@ root.addEventListener('submit',ev=>{ev.preventDefault();const f=Object.fromEntri
   if(!external_approver_name||!external_approver_title||
     external_approver_name.length>120||external_approver_title.length>120)
    throw Error('Isi Nama Lengkap dan Jabatan pihak Disetujui Oleh.');
-  const prepared_print_name=String(f.prepared_print_name||'').trim();
-  const reviewed_print_name=String(f.reviewed_print_name||'').trim();
-  if(prepared_print_name.length>120||reviewed_print_name.length>120)
-   throw Error('Nama Lengkap penandatangan maksimal 120 karakter.');
-  const data={prepared_id,reviewed_id,prepared_print_name,reviewed_print_name,
-   external_approver_name,external_approver_title};
+  const data={prepared_id,reviewed_id,external_approver_name,external_approver_title};
   if(DEMO){M.monitoringRoles=data;persistDemo();}
   else{
    if(M.monitoringRoles)await store.rest('pc_monitoring_approval_roles','PATCH','?workspace_id=eq.'+q(M.ws),data);
