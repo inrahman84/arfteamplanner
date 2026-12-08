@@ -20,8 +20,11 @@ const approvals=id=>M.approvals.filter(a=>a.count_id===id&&stages.includes(a.sta
 const nextActor=id=>M.approvalRoles?.[keys[approvals(id).length]];
 const person=id=>DEMO?(M.people.find(p=>p.id===id)?.full_name||demoNames[id]||id):
  M.people.find(p=>p.id===id)?.full_name||M.members.find(m=>m.user_id===id)?.display_name||id;
-const userJobTitle=id=>M.jobTitles.find(row=>row.user_id===id)?.job_title?.trim()||
- M.people.find(p=>p.id===id)?.job_title?.trim()||'';
+const userJobTitle=id=>{
+ const saved=M.jobTitles.find(row=>row.user_id===id);
+ return saved?String(saved.job_title||'').trim():
+   M.people.find(p=>p.id===id)?.job_title?.trim()||'';
+};
 const userOptionLabel=id=>person(id)+(userJobTitle(id)?' — '+userJobTitle(id):'');
 const validLink=x=>{try{const u=new URL(x);return u.protocol==='https:'&&!u.username&&!u.password&&!!u.hostname;}catch{return false;}};
 const proof=x=>validLink(x.evidence_url)?'<a href="'+e(x.evidence_url)+'" target="_blank" rel="noopener noreferrer">'+e(x.evidence_name||'Bukti')+'</a>':'—';
