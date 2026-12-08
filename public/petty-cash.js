@@ -3,11 +3,13 @@ import {safe} from './core.js';
 import {ledger,denominations,localDay,lastSaturday,physicalAmount,missingSaturdays,partitionMembers,financeSummary,financeColumnWeights,cashExpenseTrend,cashOpnamePrintReconciliation,monitoringPrintLedger,MONITORING_PRINT_COLUMNS} from './petty-cash-utils.js';
 import {moduleChoices} from './module-navigation.js';
 const root=document.getElementById('pc-root');
+// Shared, exact Abdul Rasyid Foundation artwork for both printed reports.
+const ARF_PRINT_LOGO_SRC='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAAA0BAMAAAD/Fi5LAAAAJFBMVEX///////7+//7z+vfR5duW1rVNvoQ8n2wAnksAm0wAm0oAmkk2RjWSAAAGJUlEQVR42u2XQW8bxxXHfzPLoA4ac4dLN3BqOFruygGC1jHJpU9tUUWUe+mlVpzci+Zr9APk0E9Q5NiTrcA1WiCAJUJFe2gjLrluCh9a73LFoq0Ti9wl7TSxpd3pgZRESxRgGzkUaN9plrvzmzfz3vvPI/zf/pdt5cWmyZNeFJarXy/Qq9tfL7DSL4PRbGKsrKxgNDGW5Yr94kBDaQdkrVwVb+MuiTqiQl29OFC4CBv0CC6tdxqAAIIXB9bfwrHBej0AOhagn+0MC+Ca6fQhjw9+t2LG7ibJaPXW/Jglh+OZaVAAq7b/oKONfcdtlVIBffPnt+Z6V/YOx7qXt2aBSSSvTHIu66q1KdBN0RJKdg9kvaNHdSMBT+2vONRec5+RBUPr3v7xGjCM4kY+3Lh7977lkk3cd69+Ba/tlF8mPDeuqHZSfvNU+ODNc8XudN4/oydOkmS/vXv3X73KOVd8+xu9AyDI75zlzq+6p8pfnlUT5y/XvhI8efjZx68Er3189jcpvdKjP4odEd4/2Ntn3zsl/vBL33+c3H/y6hO5MLy/v+WDs71d/mlcX9oEKI/M1Bqd8QnwDVbIW+uQxbOnL4AdoI2baNNcSIKjQFirqb4CKFSLLdVZKakUCj9zzHRgKMjXwFidfjv4PeSTYRiLRnG7MXFFHqwGZD2kCyBEZ0jScm0w3l/YWouradmbxHXk1bTheU/FPVsLFeMrh4mtp6/zVE3QtYsDiU6wwVtq37j9YbzV8qoZkMW2fyNyL91rzRL3PtxG15cOgPlwWqQ9NU2afGwqmffL4Jgd2N0mXPv7IoCT+XSP5WUWwbZzYumJBZLRqJimDoalYyAh65lWFQy3FUN6dEbeURgnA6XVFVqPzbxmi5KwAR9aPccGeT6cW4rdmNypzgFmKVC/VNNC5qno2+hRHYgg70kXmtnmXGDeA6nmeTgAKimWLoqSkm6ejhpL0xQwy7ZhR/NFJksV6XGgYhiDodL+QKR6hKjkQ7V4eUJs3bFsuRCeIFupmlTdU4lNaZwHICrIZk/Lup3Wq1G/+AZpAOxGS+6X+eYJwGiewBqlrA3UbWFefmd0eVkwVm1f5d4kZzvSaUTPpdjSCW8Clhp0k76z0PFHqZ2vddXY+wlAJy6fP2nH9O4cARpgrF68DUiVhOsts8K9db+8yO7GnYWHDYC9QD4lzk+ZPhTYibnvIq6tbwLS0+0gUJVBO/jUE3a8JZRyqgEg0PGzbllc8bxGmgDIvBew110IA3Lh2NDuaKEABs9zjbaThNytArVSDmxs+JBHjxTkN0ZT3X+OzkG31zcinBpQURGgOwHkyWkX2Osxq3JzzdFHPMz8dkeNF6sU3GIEZBsAPWkBJM/gWpXT6ZG06dzRro0wu4di0lH1JcCaXN3qsKKOmYLiUeBepMYNe1m/fthx6N9tu1CodAKA0nSl2pwuwkpFN9gHyvLkyyjWi3ZJmTNrhMKtFq59d/3wigTEnORRaR4dnKGYruj3GHuRI68s73/WKDvOj96vrk3yk0q9WQevVBdu/UhLU0OFx8Qh612NzxSvUxkcJMHujUopbbcngfzmdSzVwSpexxKfMr3RpsEVYXpcbVpNs3zpF8iDxvKTTxZtPW0/8sgH14TodIBrAvowOKu2/lNwHLjbuToqV4M8onCVrQtm+1u7hfVm4ftf2A82jR/8410eFNYv21sFe3Gn89LsxAv10U44rz8Mt7XjTY5VF6pG1VKWZwlb0rClq6WiZCzJulE1QIPYz/RC0y6Gm/OAfsTYnbRiO9vhR24KWv4w5UFfLZfu9R5sIodrDhc0CNBGE0A23lnO/Y2n1WZSEeSRYzqNAKjkEgTpq+TO56gRxb4NIFLQffU5lUsxZzwr364IqxkObsczQLmAcO0YYMNaTVZoB/zt5kslEvVY7ejtl3lY3rH79r8BrYQWAy9cWZQO2L6+oIyL3WgrmNHD96w6nN/Wt2PIbpgr6pp0b0Eur4ZfVJWvfv1j3PzPb0dv/QXIjVWfvUA6+XVAXIPso78O/Ximg2U4/GCmNtZDQOcxWdfcNMy8Z2fxo2hHtzvFwWOirKM2F195pP1pFIEke4Z/B/899h8xrYugntWi+QAAAABJRU5ErkJggg==';
 const navPaths=['M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z','M3 6h18v14H3zM3 6l14-3 2 3M21 11h-6v5h6','M3 6h18v12H3zM6 9h1m10 6h1M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6','M5 4h14v17H5zM9 4V2h6v2M8 13l3 3 5-6','M3 3h18v18H3zM3 9h18M3 15h18M10 9v12','M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2M12 6a6 6 0 1 0 0 12 6 6 0 1 0 0-12','M9 4a4 4 0 1 0 0 8 4 4 0 1 0 0-8M2 21v-2a7 7 0 0 1 14 0v2m1-15a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5'];
 const navIcon=t=>'<svg class="pc-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(navPaths[[...MENU,'Administration','User & Access Management'].indexOf(t)]||'')+'"/></svg>';
 const DEMO=new URLSearchParams(location.search).get('demo')==='1';
 const DEMO_KEY='arf-petty-cash-sandbox-v1';
-const M={view:'Dashboard',ws:'',workspaces:[],members:[],people:[],grants:[],account:null,entries:[],counts:[],admin:false,access:false,busy:false,error:'',notice:'',from:'',to:'',mediaMembership:null,accessibleModules:[],monitoringRoles:null,monitorSignoffs:[],monitorDigest:'',monitorFrom:'',monitorTo:''};
+const M={view:'Dashboard',ws:'',workspaces:[],members:[],people:[],grants:[],account:null,entries:[],counts:[],admin:false,access:false,busy:false,error:'',notice:'',from:'',to:'',mediaMembership:null,accessibleModules:[],monitoringRoles:null,monitorSignoffs:[],monitorDigest:'',monitorFrom:'',monitorTo:'',monitorApprovalExpanded:false};
 const q=x=>encodeURIComponent(x);
 const stages=['prepared','reviewed'], labels=['Disusun Oleh','Diperiksa Oleh'], keys=['officer_id','manager_id'];
 const configured=()=>keys.every(k=>!!M.approvalRoles?.[k]);
@@ -189,19 +191,39 @@ function activeTable(l){return table(['Tanggal','Uraian','Kredit','Dikembalikan'
 function monitoring(l){
  const {from,to}=monitorPeriod();
  const prepared=monitoringApprovalStage('prepared'),reviewed=monitoringApprovalStage('reviewed');
- const ready=!!M.monitoringRoles?.prepared_id&&!!M.monitoringRoles?.reviewed_id&&
-  !!M.monitoringRoles?.external_approver_name&&!!M.monitoringRoles?.external_approver_title;
- const canPrepare=ready&&!prepared&&actor()===M.monitoringRoles.prepared_id;
- const canReview=ready&&!!prepared&&!reviewed&&actor()===M.monitoringRoles.reviewed_id;
- const approvalsBlock='<div class="pc-monitoring-approval"><div class="pc-monitoring-approval-status">'+
-  '<span>Disusun: <b>'+(prepared?'Digital Approved · '+e(formatApprovalDate(prepared.approved_at)):'Belum')+'</b></span>'+
-  '<span>Diperiksa: <b>'+(reviewed?'Digital Approved · '+e(formatApprovalDate(reviewed.approved_at)):'Belum')+'</b></span>'+
-  '<span>Disetujui: <b>Tanda tangan manual · '+e(M.monitoringRoles?.external_approver_name||'Belum diatur')+'</b></span></div>'+
-  '<div class="toolbar">'+
-  (canPrepare?'<button type="button" data-monitor-sign="prepared">Konfirmasi Disusun Oleh</button>':'')+
-  (canReview?'<button type="button" data-monitor-sign="reviewed">Konfirmasi Diperiksa Oleh</button>':'')+
-  '<button type="button" id="print-monitoring">Cetak Monitoring Dana Kas</button>'+
-  '</div><p class="muted">Stempel Digital Approved hanya tercetak untuk petugas yang benar-benar telah menandatangani secara elektronik. Jika transaksi pada periode ini berubah, tanda tangan harus diulang.</p></div>';
+ const roles=M.monitoringRoles;
+ const ready=!!roles?.prepared_id&&!!roles?.reviewed_id&&
+  !!roles?.external_approver_name&&!!roles?.external_approver_title;
+ const canPrepare=ready&&!prepared&&actor()===roles.prepared_id;
+ const canReview=ready&&!!prepared&&!reviewed&&actor()===roles.reviewed_id;
+ const canPrint=ready&&!!prepared&&!!reviewed;
+ const completed=canPrint?'2/2 Disetujui':prepared?'1/2 Disetujui':'0/2 Disetujui';
+ const preparedLabel=roles?.prepared_print_name?.trim()||person(roles?.prepared_id||'')||'Belum diatur';
+ const reviewedLabel=roles?.reviewed_print_name?.trim()||person(roles?.reviewed_id||'')||'Belum diatur';
+ const actions=canPrepare?
+  '<button type="button" class="pc-approval-action" data-monitor-sign="prepared">Digital Approve · Disusun Oleh</button>':
+  canReview?'<button type="button" class="pc-approval-action" data-monitor-sign="reviewed">Digital Approve · Diperiksa Oleh</button>':'';
+ const hint=!ready?'Atur petugas Disusun Oleh, Diperiksa Oleh, dan Disetujui Oleh terlebih dahulu di Administration.':
+  canPrint?'Kedua persetujuan elektronik telah tercatat. Laporan siap dicetak; Disetujui Oleh menandatangani hasil cetak secara manual.':
+  prepared?'Menunggu Digital Approved dari '+e(reviewedLabel)+' sebagai Diperiksa Oleh.':
+  'Menunggu Digital Approved dari '+e(preparedLabel)+' sebagai Disusun Oleh.';
+ const approvalPanel='<section class="pc-monitoring-approval" aria-label="Approval Cetak Monitoring Dana Kas">'+
+  '<div class="pc-monitoring-approval-top">'+
+  '<button id="pc-monitor-approval-toggle" type="button" class="pc-monitor-approval-toggle" aria-controls="pc-monitor-approval-details" aria-expanded="'+String(M.monitorApprovalExpanded)+'">'+
+   '<span>Approval Cetak Monitoring Dana Kas</span><small>'+e(completed)+'</small><span aria-hidden="true">'+(M.monitorApprovalExpanded?'▴':'▾')+'</span></button>'+
+  '<button type="button" id="print-monitoring" class="pc-print-monitor-button" '+(canPrint?'':'disabled aria-disabled="true" title="Cetak hanya tersedia setelah dua persetujuan digital."')+'>Cetak Monitoring Dana Kas</button>'+
+  '</div>'+
+  '<div id="pc-monitor-approval-details" '+(M.monitorApprovalExpanded?'':'hidden')+'>'+
+   '<div class="pc-monitoring-approval-status">'+
+   '<span>Disusun Oleh · '+e(preparedLabel)+'<b>'+(prepared?'Digital Approved · '+e(formatApprovalDate(prepared.approved_at)):'Menunggu persetujuan')+'</b></span>'+
+   '<span>Diperiksa Oleh · '+e(reviewedLabel)+'<b>'+(reviewed?'Digital Approved · '+e(formatApprovalDate(reviewed.approved_at)):'Menunggu persetujuan')+'</b></span>'+
+   '<span>Disetujui Oleh · '+e(roles?.external_approver_name||'Belum diatur')+'<b>Ditandatangani secara manual pada dokumen</b></span>'+
+   '</div><p class="muted">'+hint+'</p>'+
+   '<div class="toolbar pc-monitoring-approval-actions">'+actions+
+   (!ready&&M.admin?'<button type="button" class="pc-secondary" data-tab="Administration">Atur Petugas Approval</button>':'')+
+   '</div>'+
+   '<p class="muted">Stempel Digital Approved mencantumkan tanggal sebenarnya. Jika transaksi periode ini berubah, kedua persetujuan harus diperbarui sebelum cetak.</p>'+
+  '</div></section>';
  return panel('Tambah Penggunaan Dana',
   form('expense',field('tx_date','Tanggal','date',localDay(),'required')+
   field('description','Uraian','text','','required maxlength="1000"')+
@@ -212,7 +234,7 @@ function monitoring(l){
   form('monitor-filter',field('monitor_from','Tanggal Mulai','date',from,'required')+
   field('monitor_to','Tanggal Akhir','date',to,'required'),'Terapkan Periode')+
   '<span class="muted">Periode '+e(from)+' sampai '+e(to)+'</span></div>'+
-  approvalsBlock+
+  approvalPanel+
   '<p class="muted">Tabel pemantauan dana belum dikembalikan ditampilkan di bawah ini. Cetak Monitoring menggunakan seluruh transaksi Debit/Kredit sesuai periode, dengan tujuh kolom.</p>'+
   activeTable(l));
 }
@@ -336,7 +358,7 @@ function printMonitoring(){
   {name:role.external_approver_name,titleRole:role.external_approver_title});
  const pending=!(prepared&&reviewed);
  const report='<div class="cash-print monitoring-print">'+
-  '<div class="print-heading"><img class="arf-print-logo" src="/petty-cash-icon.svg" alt="Petty Cash Management">'+
+  '<div class="print-heading"><img class="arf-print-logo" src="'+ARF_PRINT_LOGO_SRC+'" alt="Abdul Rasyid Foundation">'+
   '<h2>MONITORING DANA KAS / PETTY CASH</h2><p>Periode '+e(period(from))+' sampai '+e(period(to))+'</p>'+
   (DEMO?'<p>SIMULASI — BUKAN DOKUMEN RESMI</p>':'')+'</div>'+
   (pending?'<div class="pc-draft-watermark">BELUM LENGKAP PERSETUJUAN DIGITAL</div>':'')+
@@ -358,7 +380,7 @@ function printCash(c){const a=approvals(c.id);if(a.length!==2)return;
  const recon=cashOpnamePrintReconciliation(M.account.opening_balance,l,c);
  if(recon.book!==monitoringSaldo)throw Error('Saldo buku dan Total Saldo Monitoring tidak cocok.');
  const d=c.denominations||{},f=n=>Number(n||0).toLocaleString('id-ID'),row=x=>'<tr>'+x.map(v=>'<td>'+v+'</td>').join('')+'</tr>',date=new Intl.DateTimeFormat('id-ID',{dateStyle:'long',timeZone:'UTC'}).format(new Date(c.report_date+'T00:00:00Z'));
- const report='<div class="cash-print"><div class="print-heading"><img class="arf-print-logo" src="data:image/png;base64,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" alt="Abdul Rasyid Foundation"><h2>LAPORAN CASH OPNAME</h2><b>TANGGAL : '+e(date)+'</b>'+(DEMO?'<p>SIMULASI — BUKAN DOKUMEN RESMI</p>':'')+'</div><p>Pada hari ini tanggal '+e(date)+' telah dilakukan cash opname KAS di Kantor Pusat. Adapun laporan cash opname di bawah ini adalah:</p><h3>1 &nbsp; SALDO AWAL</h3><table class="summary"><tbody>'+row(['Saldo Awal',rp(M.account.opening_balance)])+row(['Pengeluaran Neto (Belum Dikembalikan)',rp(recon.netForPhysicalSummary)])+row(['Saldo Akhir',rp(recon.endingPhysicalSummary)])+'</tbody></table><h3>2 &nbsp; SALDO MENURUT FISIK</h3><table><thead><tr><th>No.</th><th colspan="5">Nilai Nominal</th><th>Jumlah (Rp)</th></tr></thead><tbody>'+denominations.map(([key],i)=>row([i+1,'Pecahan',f(key.split('_')[0]),i<8?'Kertas':'Logam',f(d[key]),i<8?'Lbr':'Logam',f(Number(key.split('_')[0])*Number(d[key]||0))])).join('')+'<tr><th colspan="6">Total Pecahan</th><th>'+f(physicalAmount(d))+'</th></tr></tbody></table><table><tbody>'+row(['14','Jumlah Uang Rusak',f(c.damaged_cash)])+row(['15','Materai (Nonkas)',f(c.stamps)])+'</tbody></table><h3>16 &nbsp; Kasbon</h3><table><thead><tr><th>Tgl.</th><th>Nama</th><th>Keperluan Cash Bon</th><th>Jumlah (Rp)</th></tr></thead><tbody>'+row([e(c.report_date),e(c.advance_name||'—'),e(c.advance_purpose||'—'),f(c.cash_advance)])+'<tr><th colspan="3">Total Kasbon</th><th>'+f(c.cash_advance)+'</th></tr></tbody></table><table><thead><tr><th colspan="2">Yang Masih Dalam Proses Reimbursement (Informasi Nonkas)</th></tr></thead><tbody>'+(l.active.length?l.active.map(x=>row([e(x.description),f(x.remaining)])).join(''):row(['—','0']))+'<tr><th>Total Outstanding</th><th>'+f(l.outstanding)+'</th></tr></tbody></table><table class="summary"><tbody>'+row(['TOTAL FISIK CASH OPNAME',rp(c.physical_total)])+row(['SALDO MENURUT BUKU KAS HARIAN',rp(monitoringSaldo)])+row(['SELISIH (+/-)',rp(recon.difference)])+'</tbody></table>'+
+ const report='<div class="cash-print"><div class="print-heading"><img class="arf-print-logo" src="'+ARF_PRINT_LOGO_SRC+'" alt="Abdul Rasyid Foundation"><h2>LAPORAN CASH OPNAME</h2><b>TANGGAL : '+e(date)+'</b>'+(DEMO?'<p>SIMULASI — BUKAN DOKUMEN RESMI</p>':'')+'</div><p>Pada hari ini tanggal '+e(date)+' telah dilakukan cash opname KAS di Kantor Pusat. Adapun laporan cash opname di bawah ini adalah:</p><h3>1 &nbsp; SALDO AWAL</h3><table class="summary"><tbody>'+row(['Saldo Awal',rp(M.account.opening_balance)])+row(['Pengeluaran Neto (Belum Dikembalikan)',rp(recon.netForPhysicalSummary)])+row(['Saldo Akhir',rp(recon.endingPhysicalSummary)])+'</tbody></table><h3>2 &nbsp; SALDO MENURUT FISIK</h3><table><thead><tr><th>No.</th><th colspan="5">Nilai Nominal</th><th>Jumlah (Rp)</th></tr></thead><tbody>'+denominations.map(([key],i)=>row([i+1,'Pecahan',f(key.split('_')[0]),i<8?'Kertas':'Logam',f(d[key]),i<8?'Lbr':'Logam',f(Number(key.split('_')[0])*Number(d[key]||0))])).join('')+'<tr><th colspan="6">Total Pecahan</th><th>'+f(physicalAmount(d))+'</th></tr></tbody></table><table><tbody>'+row(['14','Jumlah Uang Rusak',f(c.damaged_cash)])+row(['15','Materai (Nonkas)',f(c.stamps)])+'</tbody></table><h3>16 &nbsp; Kasbon</h3><table><thead><tr><th>Tgl.</th><th>Nama</th><th>Keperluan Cash Bon</th><th>Jumlah (Rp)</th></tr></thead><tbody>'+row([e(c.report_date),e(c.advance_name||'—'),e(c.advance_purpose||'—'),f(c.cash_advance)])+'<tr><th colspan="3">Total Kasbon</th><th>'+f(c.cash_advance)+'</th></tr></tbody></table><table><thead><tr><th colspan="2">Yang Masih Dalam Proses Reimbursement (Informasi Nonkas)</th></tr></thead><tbody>'+(l.active.length?l.active.map(x=>row([e(x.description),f(x.remaining)])).join(''):row(['—','0']))+'<tr><th>Total Outstanding</th><th>'+f(l.outstanding)+'</th></tr></tbody></table><table class="summary"><tbody>'+row(['TOTAL FISIK CASH OPNAME',rp(c.physical_total)])+row(['SALDO MENURUT BUKU KAS HARIAN',rp(monitoringSaldo)])+row(['SELISIH (+/-)',rp(recon.difference)])+'</tbody></table>'+
  signatureColumns(
   {name:M.approvalRoles?.prepared_print_name?.trim()||a[0].actor_name,
    verifiedName:a[0].actor_name,titleRole:personTitle(a[0].actor_id),approval:a[0]},
@@ -455,6 +477,7 @@ root.addEventListener('change',ev=>{if(ev.target.id==='demo-actor'&&DEMO){M.demo
 function csvCell(v){let s=String(v??'');if(/^[=+@\-\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';}
 root.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b||M.busy)return;
  if(b.dataset.editEntry){openEdit(b.dataset.editEntry);return;}
+ if(b.id==='pc-monitor-approval-toggle'){M.monitorApprovalExpanded=!M.monitorApprovalExpanded;render();return;}
  if(b.id==='pc-menu-toggle'){const nav=document.getElementById('pc-sidebar');const open=nav?.classList.toggle('pc-mobile-open')||false;b.setAttribute('aria-expanded',String(open));return;}
  if(b.hasAttribute('data-close-modal')){closeForm();return;}
  if(b.hasAttribute('data-toggle-password')){const input=b.parentElement.querySelector('input');if(!input.disabled){input.type=input.type==='password'?'text':'password';b.textContent=input.type==='password'?'Lihat':'Sembunyikan';}return;}
@@ -492,7 +515,14 @@ root.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b||M.
   });return;
  }
  if(b.id==='print-monitoring'){
-  run(async()=>{await refreshMonitorSignoffs();printMonitoring();});return;
+  run(async()=>{
+   await refreshMonitorSignoffs();
+   const ready=!!M.monitoringRoles?.prepared_id&&!!M.monitoringRoles?.reviewed_id&&
+    !!M.monitoringRoles?.external_approver_name&&!!M.monitoringRoles?.external_approver_title;
+   if(!ready||!monitoringApprovalStage('prepared')||!monitoringApprovalStage('reviewed'))
+    throw Error('Cetak Monitoring hanya tersedia setelah Disusun Oleh dan Diperiksa Oleh menyetujui secara digital.');
+   printMonitoring();
+  });return;
  }
  if(b.dataset.printCount){const c=M.counts.find(c=>c.id===b.dataset.printCount);if(c&&approvals(c.id).length===2)printCash(c);}
  if(b.id==='print'&&M.view==='Rekapitulasi')window.print();
