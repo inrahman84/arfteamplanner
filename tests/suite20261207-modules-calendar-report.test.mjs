@@ -92,9 +92,9 @@ test('PDF recap includes only Verified Instagram/TikTok and preserves PIC, targe
  assert.equal(row.school,'SD Contoh');assert.equal(row.pic,'Guru Contoh');
  assert.equal(row.ig,1);assert.equal(row.tt,1);
  assert.equal(row.targetIG,2);assert.equal(row.targetTT,2);
- assert.equal(row.percentage,50);assert.equal(row.status,'Belum Tercapai');
+ assert.equal(row.percentage,50);assert.equal(row.status,'BELUM TERCAPAI');
  assert.deepEqual(row.igWeeks,[1]);assert.deepEqual(row.ttWeeks,[1]);
- assert.match(row.note,/Kurang IG 1/);
+ assert.match(row.note,/Kurang Instagram 1 post/);
 });
 
 test('Media Hub export matches supplied template: period, four weeks, signature roles, Administration',()=>{
@@ -108,5 +108,5 @@ test('Media Hub export matches supplied template: period, four weeks, signature 
  assert.ok(report.includes('Jumlah Post Instagram'));
  assert.ok(report.includes('Jumlah Post TikTok'));
  for(const name of ['Koordinator Media Sosial','Kepala Tata Usaha','Manajer ARF'])assert.ok(report.includes(name));
- assert.ok(report.includes("format:'a3'"));
+ assert.ok(report.includes("format:'letter'"));
 });
