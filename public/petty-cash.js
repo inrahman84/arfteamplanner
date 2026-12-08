@@ -314,43 +314,42 @@ function administration(){
   '<p>Saldo Awal: <b>'+rp(M.account.opening_balance)+'</b> · '+e(M.account.opening_date)+'</p>':
   form('opening',field('opening_date','Tanggal Saldo Awal','date',localDay(),'required')+
   num('opening_balance','Saldo Awal (Rp)',''),'Tetapkan Saldo Awal'));
- const people=M.members.filter(m=>['super_admin','admin'].includes(m.role)||
-   M.grants.some(g=>g.user_id===m.user_id&&g.enabled));
- const cashOptions=(key,i)=>'<label>'+e(labels[i])+
-  '<select name="'+key+'" required><option value="">Pilih Pengguna</option>'+
-  people.filter(m=>i!==0||m.role==='officer').map(m=>opt(m.user_id,person(m.user_id),M.approvalRoles?.[key])).join('')+
-  '</select></label>';
- const externalFields=(values)=>field('external_approver_name','Disetujui Oleh · Nama Lengkap (tanda tangan manual)',
-  values?.external_approver_name||'','required maxlength="120"')+
-  field('external_approver_title','Disetujui Oleh · Jabatan (tanpa akses aplikasi)',
-  values?.external_approver_title||'','required maxlength="120"');
- const printableNames=values=>
-  field('prepared_print_name','Nama Lengkap · Disusun Oleh (yang tampil di hasil cetak)',
-   values?.prepared_print_name||'','maxlength="120" placeholder="Kosongkan untuk memakai nama akun penyusun"')+
-  field('reviewed_print_name','Nama Lengkap · Diperiksa Oleh (yang tampil di hasil cetak)',
-   values?.reviewed_print_name||'','maxlength="120" placeholder="Kosongkan untuk memakai nama akun pemeriksa"');
+ // Exactly the users with an active Petty Cash grant or workspace admin rights
+ // shown in User & Access Management are eligible as electronic signers.
+ const people=M.members.filter(m=>adminMember(m)||grantFor(m.user_id)?.enabled);
+ const monitoringPeople=people.filter(m=>adminMember(m)||
+  grantFor(m.user_id)?.menus?.includes('monitoring'));
+ const eligibleOptions=(list,selected)=>'<option value="">Pilih Pengguna</option>'+
+  list.map(m=>opt(m.user_id,userOptionLabel(m.user_id),selected)).join('');
+ const roleSelect=(label,name,list,selected)=>'<label>'+label+
+  '<select name="'+name+'" required>'+eligibleOptions(list,selected)+'</select></label>';
+ const offlineFields=values=>
+  field('external_approver_name','Disetujui Oleh · Nama Lengkap',
+   values?.external_approver_name||'','required maxlength="120"')+
+  field('external_approver_title','Disetujui Oleh · Jabatan',
+   values?.external_approver_title||'','required maxlength="120"');
  const cashForm=form('approval-roles',
-  keys.map(cashOptions).join('')+printableNames(M.approvalRoles)+externalFields(M.approvalRoles),
-  'Simpan Petugas Approval Cash Opname');
- const monitoringValues=M.monitoringRoles;
+  roleSelect('Disusun Oleh','officer_id',people.filter(m=>m.role==='officer'),M.approvalRoles?.officer_id)+
+  roleSelect('Diperiksa Oleh','manager_id',people,M.approvalRoles?.manager_id)+
+  offlineFields(M.approvalRoles),'Simpan Petugas Approval Cash Opname');
+ const monitorRoles=M.monitoringRoles;
  const monitoringForm=form('monitoring-roles',
-  '<label>Disusun Oleh<select name="prepared_id" required><option value="">Pilih Pengguna</option>'+
-   people.map(m=>opt(m.user_id,person(m.user_id),monitoringValues?.prepared_id)).join('')+'</select></label>'+
-  '<label>Diperiksa Oleh<select name="reviewed_id" required><option value="">Pilih Pengguna</option>'+
-   people.map(m=>opt(m.user_id,person(m.user_id),monitoringValues?.reviewed_id)).join('')+'</select></label>'+
-  printableNames(monitoringValues)+externalFields(monitoringValues),
-  'Simpan Approval Cetak Monitoring');
+  roleSelect('Disusun Oleh','prepared_id',monitoringPeople,monitorRoles?.prepared_id)+
+  roleSelect('Diperiksa Oleh','reviewed_id',monitoringPeople,monitorRoles?.reviewed_id)+
+  offlineFields(monitorRoles),'Simpan Approval Cetak Monitoring');
+ const signerSummary=(prepared,reviewed,manual,title)=>
+  '<p class="pc-signer-summary"><b>Pengaturan tersimpan:</b> '+
+  'Disusun Oleh: '+e(prepared?userOptionLabel(prepared):'Belum diatur')+
+  ' · Diperiksa Oleh: '+e(reviewed?userOptionLabel(reviewed):'Belum diatur')+
+  ' · Disetujui Oleh: '+e(manual?.external_approver_name||'Belum diatur')+
+  ' ('+e(manual?.external_approver_title||'Jabatan belum diatur')+')</p>';
  return balance+
   panel('Petugas Approval Cash Opname',
-   '<p>Disusun Oleh dan Diperiksa Oleh menggunakan akun aplikasi serta stempel Digital Approved bertanggal. Nama Lengkap pada hasil cetak dapat diisi secara terpisah tanpa mengubah identitas akun yang menyetujui. Disetujui Oleh hanya tercantum nama dan jabatan untuk tanda tangan fisik.</p>'+cashForm+
-   '<p class="muted">Disusun: '+e(person(M.approvalRoles?.officer_id||'Belum diatur'))+
-   ' · Diperiksa: '+e(person(M.approvalRoles?.manager_id||'Belum diatur'))+
-   ' · Disetujui (manual): '+e(M.approvalRoles?.external_approver_name||'Belum diatur')+'</p>')+
+   '<p class="muted">Pilih Disusun Oleh dan Diperiksa Oleh dari pengguna aktif di User & Access Management. Nama dan Jabatan pada cetakan diambil dari data pengguna. Disetujui Oleh cukup Nama Lengkap dan Jabatan tanpa akun aplikasi.</p>'+
+   cashForm+signerSummary(M.approvalRoles?.officer_id,M.approvalRoles?.manager_id,M.approvalRoles))+
   panel('Approval Cetak Monitoring Dana Kas',
-   '<p>Atur tiga penandatangan. Dua tahap pertama merupakan persetujuan elektronik dengan tanggal; pihak Disetujui Oleh menandatangani dokumen cetak secara manual tanpa akses aplikasi.</p>'+monitoringForm+
-   '<p class="muted">Disusun: '+e(person(monitoringValues?.prepared_id||'Belum diatur'))+
-   ' · Diperiksa: '+e(person(monitoringValues?.reviewed_id||'Belum diatur'))+
-   ' · Disetujui (manual): '+e(monitoringValues?.external_approver_name||'Belum diatur')+'</p>');
+   '<p class="muted">Pilih dua pengguna dengan akses Monitoring Dana Kas untuk persetujuan digital; Disetujui Oleh hanya dicetak sebagai tanda tangan manual. Data akan tetap ditampilkan saat Administration dibuka kembali.</p>'+
+   monitoringForm+signerSummary(monitorRoles?.prepared_id,monitorRoles?.reviewed_id,monitorRoles));
 }
 function invokePettyPrint(report){
  const node=document.createElement('div');node.id='pc-print-area';node.innerHTML=report;
