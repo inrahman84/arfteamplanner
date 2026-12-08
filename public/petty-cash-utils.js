@@ -33,3 +33,46 @@ export function cashExpenseTrend(entries=[],from='',to=''){
  }
  return [...byDay].sort(([a],[b])=>a.localeCompare(b)).map(([date,amount])=>({date,amount}));
 }
+
+/**
+ * One accounting source for printed Cash Opname and Rekapitulasi.
+ * Book balance always comes from the dated ledger, not physical cash.
+ * A physical shortfall without an expense entry is highlighted as
+ * unreconciled, never silently written back to the ledger.
+ *
+ * "Neto untuk ringkasan fisik" includes shortage being reconciled; it is not
+ * asserted to be an actual booked expense. The printed footnote flags this.
+ */
+export function cashOpnamePrintReconciliation(openingBalance,datedLedger,count){
+ const opening=Number(openingBalance),book=Number(datedLedger.balance),physical=Number(count.physical_total);
+ if(![opening,book,physical].every(Number.isFinite))throw Error('Nilai saldo Cash Opname tidak valid.');
+ const bookedNet=opening-book;
+ const unbookedShortage=Math.max(0,book-physical);
+ const netForPhysicalSummary=bookedNet+unbookedShortage;
+ return {
+  opening,book,physical,bookedNet,unbookedShortage,netForPhysicalSummary,
+  endingPhysicalSummary:opening-netForPhysicalSummary,
+  difference:physical-book,
+  outstanding:datedLedger.outstanding
+ };
+}
+
+/** Exact seven columns of the Monitoring Dana Kas/Petty Cash printout. */
+export const MONITORING_PRINT_COLUMNS=['No','Tanggal','Uraian','Debit','Kredit','Saldo','Keterangan'];
+export function monitoringPrintLedger(openingBalance,entries=[],from='',to=''){
+ const endEntries=entries.filter(e=>!to||e.tx_date<=to);
+ const rec=ledger(openingBalance,endEntries);
+ const rows=rec.rows.filter(e=>(!from||e.tx_date>=from)&&(!to||e.tx_date<=to))
+  .map((e,i)=>({
+   no:i+1,date:e.tx_date,description:e.description,
+   debit:e.kind==='refund'?e.amount:0,
+   credit:e.kind==='expense'?e.amount:0,
+   balance:e.balance,notes:e.notes||''
+  }));
+ return {
+  rows,openingBalance:Number(openingBalance),
+  totalDebit:rows.reduce((s,e)=>s+e.debit,0),
+  totalCredit:rows.reduce((s,e)=>s+e.credit,0),
+  bookBalance:rec.balance
+ };
+}

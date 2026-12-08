@@ -81,3 +81,60 @@
 .pc-expense-chart svg text{font-size:11px;fill:#648471}
 .pc-expense-chart-summary{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:#315745;font-size:12px}
 @media(max-width:700px){.pc-header-tools .pc-module-switch-label select{min-width:0;max-width:180px}.pc-expense-chart{padding:6px}}
+
+/* Monitoring print controls and actual, authenticated digital sign-off status. */
+.pc-monitoring-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:10px 0}
+.pc-monitoring-approval{padding:14px;background:#f4f8f5;border:1px solid #dae6dd;border-radius:11px;margin:13px 0}
+.pc-monitoring-approval-status{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.pc-monitoring-approval-status>span{display:flex;flex-direction:column;gap:6px;font-size:11px;min-width:0;color:#51715f;overflow-wrap:anywhere}
+.pc-monitoring-approval-status b{color:#073b2d;font-size:12px}
+.pc-monitoring-approval .toolbar{display:flex;flex-wrap:wrap;gap:9px}
+.pc-monitoring-approval .muted{font-size:11px;line-height:1.5;margin:11px 0 0}
+@media(max-width:740px){.pc-monitoring-approval-status{grid-template-columns:minmax(0,1fr)}}
+
+/* Print-only approval blocks: two stamped electronic signoffs plus one
+   external, manually signed approver who has NO app account. */
+.cash-print .signatures{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12pt;margin-top:18pt;text-align:center;page-break-inside:avoid;break-inside:avoid}
+.cash-print .pc-signature-col{display:flex;flex-direction:column;align-items:center;gap:5pt;min-height:102pt}
+.cash-print .pc-signature-col> b:first-child{font-size:9pt;color:#073b2d}
+.cash-print .pc-signer-name{display:block;margin-top:auto;text-decoration:underline;overflow-wrap:anywhere;font-size:9pt}
+.cash-print .pc-signer-position{font-size:8pt;color:#345847;overflow-wrap:anywhere}
+.pc-digital-stamp{display:flex;flex-direction:column;justify-content:center;align-items:center;border:2px solid #13784d;border-radius:10pt;color:#09613c;background:#eff8f2;padding:8pt 10pt;min-height:44pt;max-width:130pt;transform:rotate(-3deg);letter-spacing:.2pt}
+.pc-digital-stamp strong{font:bold 10pt Arial,sans-serif;text-transform:uppercase;white-space:nowrap}
+.pc-digital-stamp small{display:block;font:8pt Arial,sans-serif;margin-top:4pt;color:#20674a}
+.pc-manual-signature{min-height:52pt;display:flex;align-items:center;justify-content:center;color:#8d9991;font-style:italic;font-size:9pt}
+.pc-signature-pending{min-height:44pt;display:flex;align-items:center;justify-content:center;color:#916626;font-size:9pt}
+.pc-reconciliation-warning{padding:8pt;border:1px solid #b88b31;background:#fff8df;color:#614a13;line-height:1.35;font-size:8.5pt}
+.pc-draft-watermark{font-size:10pt;color:#9d521f;text-align:center;border:1px solid #d6a270;background:#fff7ec;padding:7pt;margin-bottom:10pt}
+.pc-monitoring-print-totals{display:flex;gap:20pt;justify-content:space-between;margin:10pt 0 5pt;color:#113b29;font-size:9pt}
+.monitoring-print .pc-monitoring-print-table{width:100%;border-collapse:collapse;table-layout:fixed}
+.monitoring-print .pc-monitoring-print-table th,.monitoring-print .pc-monitoring-print-table td{
+ border:1px solid #788478;padding:5pt 4pt;font-size:8.5pt;overflow-wrap:anywhere;text-align:left;vertical-align:top
+}
+.monitoring-print .pc-monitoring-print-table th:nth-child(1){width:5%}
+.monitoring-print .pc-monitoring-print-table th:nth-child(2){width:12%}
+.monitoring-print .pc-monitoring-print-table th:nth-child(3){width:28%}
+.monitoring-print .pc-monitoring-print-table th:nth-child(4),.monitoring-print .pc-monitoring-print-table th:nth-child(5),.monitoring-print .pc-monitoring-print-table th:nth-child(6){width:12%}
+.monitoring-print .pc-monitoring-print-table th:nth-child(7){width:19%}
+.monitoring-print .pc-monitoring-print-table td:nth-child(4),
+.monitoring-print .pc-monitoring-print-table td:nth-child(5),
+.monitoring-print .pc-monitoring-print-table td:nth-child(6){text-align:right;white-space:nowrap}
+.monitoring-print .pc-monitoring-print-table td:last-child{text-align:left}
+@media print{
+ .cash-print .signatures{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;margin-top:15pt;break-inside:avoid}
+ .cash-print .pc-digital-stamp{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ .cash-print .pc-reconciliation-warning{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ .cash-print .pc-draft-watermark{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ .monitoring-print .pc-monitoring-print-table{display:table!important;table-layout:fixed;page-break-inside:auto}
+ .monitoring-print .pc-monitoring-print-table thead{display:table-header-group!important}
+ .monitoring-print .pc-monitoring-print-table tr{break-inside:avoid}
+ .monitoring-print .pc-monitoring-print-table td:last-child{text-align:left!important}
+ .monitoring-print .pc-monitoring-print-totals{page-break-inside:avoid}
+}
+
+/* Two authenticated steps followed by the third offline-only signatory. */
+.pc-steps{grid-template-columns:repeat(3,minmax(0,1fr))}
+.pc-manual-approval-step{border:1px solid #d8dfd8;border-radius:8px;padding:12px;background:#f8faf8;color:#254d39;min-width:0}
+.pc-manual-approval-step b{font-size:12px}
+.pc-manual-approval-step small{display:block;margin-top:6px;font-size:11px;line-height:1.5;overflow-wrap:anywhere}
+@media(max-width:750px){.pc-steps{grid-template-columns:minmax(0,1fr)}}
