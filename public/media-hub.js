@@ -718,10 +718,10 @@ function modal(){
   title='Rekapitulasi Capaian Publikasi Media Sosial';form='mh-recap-form';
   const day=mediaPeriodFor(new Date()).slice(0,10);
   const start=day.slice(0,7)+'-01';
-  body='<p class="mh-note">Unduh PDF A3 landscape sesuai format laporan: Minggu 1–4 IG/TikTok, Total, Target, Pencapaian, Status, Keterangan dan tanda tangan.</p>'+
+  body='<p class="mh-note">Unduh PDF landscape sesuai contoh resmi ARF: Jumlah Post Instagram dan TikTok (Week 1–5 bila diperlukan), Target Post, Pencapaian, Status, Keterangan, dan tanda tangan.</p>'+
    input('Tanggal Mulai','report_from',start,'date','required')+
    input('Tanggal Pelaporan','report_to',day,'date','required')+
-   '<p class="mh-note">Jika periode melebihi empat minggu, PDF otomatis terbagi ke halaman lanjutan; total dan pencapaian tetap mencakup seluruh periode.</p>';
+   '<p class="mh-note">Jika periode melebihi lima minggu atau daftar sekolah panjang, PDF otomatis dilanjutkan ke halaman berikutnya. Target dan persentase tetap mengikuti seluruh rentang pelaporan.</p>';
  }else
  if(M.modal==='content'){
   title=c.id?'Edit Content':'New Content';form='mh-content-form';
