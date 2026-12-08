@@ -438,6 +438,36 @@ root.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b||M.
  if(b.id==='reset-demo'&&DEMO){if(confirm('Reset seluruh data simulasi di browser ini?')){localStorage.removeItem(DEMO_KEY);loadDemo();M.notice='Data simulasi direset.';render();}return;}
  if(b.dataset.grant){const id=b.dataset.grant,enabled=b.dataset.enable==='true';run(async()=>{if(DEMO){M.grants=M.grants.filter(g=>g.user_id!==id);M.grants.push({user_id:id,enabled});persistDemo();M.notice='Akses simulasi diperbarui.';return;}const exist=M.grants.find(g=>g.user_id===id);if(exist)await store.rest('pc_access','PATCH','?workspace_id=eq.'+q(M.ws)+'&user_id=eq.'+q(id),{enabled});else await store.rest('pc_access','POST','',{workspace_id:M.ws,user_id:id,enabled});await load();M.notice='Akses diperbarui.';});}
  if(b.dataset.approve){const id=b.dataset.approve;run(async()=>{const n=approvals(id).length,stage=stages[n];if(!stage||nextActor(id)!==actor())throw Error('Anda bukan petugas tahap ini.');if(!confirm('Konfirmasi '+labels[n]+'?'))return;if(DEMO){M.approvals.push({count_id:id,stage,actor_id:actor(),actor_name:person(actor()),created_at:new Date().toISOString()});persistDemo();}else{await store.rest('pc_approvals','POST','',{workspace_id:M.ws,count_id:id,stage});await load();}M.notice='Persetujuan berhasil dicatat.';});}
+ if(b.dataset.monitorSign){
+  const stage=b.dataset.monitorSign;
+  if(!['prepared','reviewed'].includes(stage))return;
+  run(async()=>{
+   await refreshMonitorSignoffs();
+   const roles=M.monitoringRoles,{from,to}=monitorPeriod();
+   if(!roles||!roles.external_approver_name||!roles.external_approver_title)
+    throw Error('Atur ketiga penandatangan melalui Administration terlebih dahulu.');
+   const expected=stage==='prepared'?roles.prepared_id:roles.reviewed_id;
+   if(actor()!==expected)throw Error('Akun ini tidak ditunjuk untuk tahap approval.');
+   if(stage==='reviewed'&&!monitoringApprovalStage('prepared'))
+    throw Error('Laporan harus Disusun lebih dahulu.');
+   if(monitoringApprovalStage(stage))throw Error('Tahap ini sudah disetujui.');
+   if(!confirm('Konfirmasi '+(stage==='prepared'?'Disusun Oleh':'Diperiksa Oleh')+
+     ' untuk Monitoring '+from+' sampai '+to+'? Stempel Digital Approved bertanggal akan disematkan.'))return;
+   if(DEMO){
+    M.monitorSignoffs.push({stage,date_from:from,date_to:to,fingerprint:M.monitorDigest,
+     actor_id:actor(),actor_name:person(actor()),approved_at:new Date().toISOString()});
+    persistDemo();
+   }else{
+    await store.rest('pc_monitoring_signoffs','POST','',{workspace_id:M.ws,
+     date_from:from,date_to:to,fingerprint:M.monitorDigest,stage,actor_id:actor()});
+   }
+   await refreshMonitorSignoffs();
+   M.notice='Persetujuan Digital Approved berhasil dicatat.';
+  });return;
+ }
+ if(b.id==='print-monitoring'){
+  run(async()=>{await refreshMonitorSignoffs();printMonitoring();});return;
+ }
  if(b.dataset.printCount){const c=M.counts.find(c=>c.id===b.dataset.printCount);if(c&&approvals(c.id).length===2)printCash(c);}
  if(b.id==='print'&&M.view==='Rekapitulasi')window.print();
  if(b.id==='export'){const l=ledger(M.account.opening_balance,M.entries);const lines=[['Tanggal','Uraian','Debit','Kredit','Saldo','Keterangan','Bukti','Nama Link','Link Bukti','Status'],...filtered(l).map(x=>[x.tx_date,x.description,x.kind==='refund'?x.amount:0,x.kind==='expense'?x.amount:0,x.balance,x.notes,x.reference,x.evidence_name||'',x.evidence_url||'',x.status])];const url=URL.createObjectURL(new Blob(['\uFEFF'+lines.map(r=>r.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='rekapitulasi-petty-cash.csv';a.click();URL.revokeObjectURL(url);}
