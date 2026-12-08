@@ -23,7 +23,9 @@ test('Workspace job title is loaded for app users, persisted and demo-safe',()=>
  assert.ok(app.includes("M.jobTitles=await get('pc_user_titles',filter)"));
  assert.ok(app.includes('jobTitles:M.jobTitles'));
  assert.ok(app.includes('M.jobTitles=d.jobTitles||[]'));
- assert.ok(app.includes('const userJobTitle=id=>M.jobTitles.find('));
+ assert.ok(app.includes('const userJobTitle=id=>{'));
+ assert.ok(app.includes('const saved=M.jobTitles.find(row=>row.user_id===id);'));
+ assert.ok(app.includes('return saved?String(saved.job_title||\'\').trim():'));
  assert.ok(save.includes('M.jobTitles=M.jobTitles.filter('));
  assert.ok(save.includes("store.rest('pc_user_titles','PATCH'"));
  assert.ok(save.includes("store.rest('pc_user_titles','POST'"));
