@@ -188,7 +188,7 @@ function pageHeader(doc,W,margin,data,group,first,index){
   const cy=isWeek?y+groupH:y;
   const ch=isWeek?secondH:groupH+secondH;
   doc.setDrawColor(135,155,137);doc.rect(column.x,cy,column.width,ch);
-  const label=isWeek?'[Week '+(group.start+Number(column.key.slice(2))+1)+']':column.label;
+  const label=isWeek?'Week '+(group.start+Number(column.key.slice(2))+1):column.label;
   drawText(doc,label,column.x,cy,column.width,ch,
    {align:'center',bold:true,size:isWeek?6.4:column.key==='note'?6.5:6.8,
     color:[255,255,255],line:3.05});
