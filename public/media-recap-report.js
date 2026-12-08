@@ -153,7 +153,7 @@ function rowHeight(doc,row,index,start,columns){
  let maxLines=1;
  for(const col of columns){
   const value=rowValue(row,col.key,index,start);
-  const font=(col.key==='school'||col.key==='pic')?7:6.5;
+  const font=col.key==='note'?6.4:7;
   doc.setFont('helvetica','normal');doc.setFontSize(font);
   maxLines=Math.max(maxLines,cellMeasure(doc,value,col.width,font));
  }
