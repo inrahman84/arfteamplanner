@@ -371,7 +371,53 @@ root.addEventListener('submit',ev=>{ev.preventDefault();const f=Object.fromEntri
  if(id==='edit-entry'){await saveEdit(f);return;}
  if(id==='user'){await saveUser(f);return;}
  if(id==='filter'){if(f.from&&f.to&&f.from>f.to)throw Error('Rentang tanggal tidak valid.');M.from=f.from;M.to=f.to;return;}
- if(id==='approval-roles'){const ids=keys.map(k=>f[k]);if(new Set(ids).size!==2)throw Error('Pilih dua akun berbeda.');const data=Object.fromEntries(keys.map(k=>[k,f[k]]));if(M.approvalRoles)await store.rest('pc_approval_roles','PATCH','?workspace_id=eq.'+q(M.ws),data);else await store.rest('pc_approval_roles','POST','',{workspace_id:M.ws,...data});await load();M.notice='Petugas approval disimpan.';}
+ if(id==='monitor-filter'){
+  const from=f.monitor_from,to=f.monitor_to;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||
+    from>to||to>localDay())throw Error('Rentang tanggal Monitoring tidak valid.');
+  if((Date.parse(to+'T00:00:00Z')-Date.parse(from+'T00:00:00Z'))/86400000>366)
+   throw Error('Rentang maksimal 366 hari.');
+  M.monitorFrom=from;M.monitorTo=to;await refreshMonitorSignoffs();
+  if(DEMO)persistDemo();M.notice='Periode Monitoring diperbarui.';return;
+ }
+ if(id==='approval-roles'){
+  if(!M.admin)throw Error('Hanya Admin dapat mengubah approval Cash Opname.');
+  const ids=keys.map(k=>f[k]);
+  if(ids.some(id=>!id)||new Set(ids).size!==2)throw Error('Pilih dua petugas berbeda.');
+  const external_approver_name=String(f.external_approver_name||'').trim();
+  const external_approver_title=String(f.external_approver_title||'').trim();
+  if(!external_approver_name||!external_approver_title||
+    external_approver_name.length>120||external_approver_title.length>120)
+   throw Error('Isi Nama Lengkap dan Jabatan Disetujui Oleh, maksimal 120 karakter.');
+  const data={...Object.fromEntries(keys.map(k=>[k,f[k]])),
+   external_approver_name,external_approver_title};
+  if(DEMO){M.approvalRoles={...M.approvalRoles,...data};persistDemo();}
+  else{
+   if(M.approvalRoles)await store.rest('pc_approval_roles','PATCH','?workspace_id=eq.'+q(M.ws),data);
+   else await store.rest('pc_approval_roles','POST','',{workspace_id:M.ws,...data});
+   await load();
+  }
+  M.notice='Tiga penandatangan Cash Opname disimpan.';
+ }
+ if(id==='monitoring-roles'){
+  if(!M.admin)throw Error('Hanya Admin dapat mengatur approval Monitoring.');
+  const prepared_id=f.prepared_id,reviewed_id=f.reviewed_id;
+  if(!prepared_id||!reviewed_id||prepared_id===reviewed_id)
+   throw Error('Pilih dua pengguna berbeda sebagai Penyusun dan Pemeriksa.');
+  const external_approver_name=String(f.external_approver_name||'').trim();
+  const external_approver_title=String(f.external_approver_title||'').trim();
+  if(!external_approver_name||!external_approver_title||
+    external_approver_name.length>120||external_approver_title.length>120)
+   throw Error('Isi Nama Lengkap dan Jabatan pihak Disetujui Oleh.');
+  const data={prepared_id,reviewed_id,external_approver_name,external_approver_title};
+  if(DEMO){M.monitoringRoles=data;persistDemo();}
+  else{
+   if(M.monitoringRoles)await store.rest('pc_monitoring_approval_roles','PATCH','?workspace_id=eq.'+q(M.ws),data);
+   else await store.rest('pc_monitoring_approval_roles','POST','',{workspace_id:M.ws,...data});
+   await load();
+  }
+  M.notice='Approval Cetak Monitoring tersimpan. Disetujui Oleh tidak memiliki akses aplikasi.';
+ }
  if(id==='opening'){if(!confirm('Tetapkan saldo awal? Nilai akan dikunci.'))return;await save('pc_accounts',{opening_date:f.opening_date,opening_balance:amount(f.opening_balance)});}
  if(id==='expense')await save('pc_entries',{kind:'expense',tx_date:f.tx_date,description:f.description.trim(),amount:amount(f.amount),notes:f.notes,reference:f.reference});
  if(id==='refund'){const ex=M.entries.find(x=>x.id===f.expense_id&&x.kind==='expense');if(!ex)throw Error('Pilih penggunaan dana');await save('pc_entries',{kind:'refund',tx_date:f.tx_date,description:'Pengembalian '+ex.description.slice(0,970),amount:amount(f.amount),expense_id:ex.id,reference:f.reference,evidence_name:f.evidence_name.trim(),evidence_url:f.evidence_url.trim(),notes:f.notes});}
