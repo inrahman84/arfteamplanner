@@ -28,7 +28,7 @@ const amount=f=>{if(!/^\d+$/.test(String(f)))throw Error('Masukkan jumlah rupiah
 const inlineForm=(id,fields,button)=>'<form id="'+id+'"><div class="grid">'+fields+'</div><button type="submit">'+button+'</button></form>';
 const MENU=['Dashboard','Monitoring Dana Kas/Petty Cash','Pengembalian Dana','Cash Opname','Rekapitulasi'];
 const menuKeys=['dashboard','monitoring','refund','opname','recap'];
-const titles={expense:'Tambah Penggunaan Dana',refund:'Tambah Pengembalian Dana',count:'Buat Laporan Cash Opname',opening:'Tetapkan Saldo Awal','approval-roles':'Atur Petugas Approval',user:'Pengelolaan Pengguna',filter:'Filter Rekapitulasi'};
+const titles={expense:'Tambah Penggunaan Dana',refund:'Tambah Pengembalian Dana',count:'Buat Laporan Cash Opname',opening:'Tetapkan Saldo Awal','approval-roles':'Atur Petugas Approval',user:'Pengelolaan Pengguna',filter:'Filter Rekapitulasi','monitor-filter':'Periode Monitoring','monitoring-roles':'Approval Cetak Monitoring Dana Kas'};
 let forms={},activeModal='',previousFocus=null;
 const form=(id,fields,button)=>{forms[id]={title:titles[id]||button,html:inlineForm(id,fields,button)};return '<button type="button" data-modal="'+e(id)+'">+ '+e(titles[id]||button)+'</button>';};
 function showForm(id){const f=forms[id];if(!f)return;const dialog=document.getElementById('pc-dialog');if(!dialog)return;previousFocus=document.activeElement;activeModal=id;dialog.innerHTML='<div class="pc-modal-head"><h2 id="pc-dialog-title">'+e(f.title)+'</h2><button type="button" data-close-modal aria-label="Tutup">×</button></div><div class="pc-modal-body">'+f.html+'</div>';if(!dialog.open)dialog.showModal();}
@@ -184,7 +184,36 @@ async function saveEdit(f){const x=M.entries.find(r=>r.id===f.entry_id);if(!x||!
  M.notice='Perubahan transaksi disimpan.';
 }
 function activeTable(l){return table(['Tanggal','Uraian','Kredit','Dikembalikan','Sisa','Keterangan','Aksi'],l.active.map(x=>[e(x.tx_date),e(x.description),rp(x.amount),rp(x.refunded),rp(x.remaining),e(x.notes),editButton(x)]));}
-function monitoring(l){return panel('Tambah Penggunaan Dana',form('expense',field('tx_date','Tanggal','date',localDay(),'required')+field('description','Uraian','text','','required maxlength="1000"')+num('amount','Kredit / Pengeluaran (Rp)','')+field('reference','Nomor Bukti')+noteField('notes','Keterangan'),'Simpan Penggunaan'))+panel('Monitoring Dana Kas/Petty Cash',activeTable(l));}
+function monitoring(l){
+ const {from,to}=monitorPeriod();
+ const prepared=monitoringApprovalStage('prepared'),reviewed=monitoringApprovalStage('reviewed');
+ const ready=!!M.monitoringRoles?.prepared_id&&!!M.monitoringRoles?.reviewed_id&&
+  !!M.monitoringRoles?.external_approver_name&&!!M.monitoringRoles?.external_approver_title;
+ const canPrepare=ready&&!prepared&&actor()===M.monitoringRoles.prepared_id;
+ const canReview=ready&&!!prepared&&!reviewed&&actor()===M.monitoringRoles.reviewed_id;
+ const approvalsBlock='<div class="pc-monitoring-approval"><div class="pc-monitoring-approval-status">'+
+  '<span>Disusun: <b>'+(prepared?'Digital Approved · '+e(formatApprovalDate(prepared.approved_at)):'Belum')+'</b></span>'+
+  '<span>Diperiksa: <b>'+(reviewed?'Digital Approved · '+e(formatApprovalDate(reviewed.approved_at)):'Belum')+'</b></span>'+
+  '<span>Disetujui: <b>Tanda tangan manual · '+e(M.monitoringRoles?.external_approver_name||'Belum diatur')+'</b></span></div>'+
+  '<div class="toolbar">'+
+  (canPrepare?'<button type="button" data-monitor-sign="prepared">Konfirmasi Disusun Oleh</button>':'')+
+  (canReview?'<button type="button" data-monitor-sign="reviewed">Konfirmasi Diperiksa Oleh</button>':'')+
+  '<button type="button" id="print-monitoring">Cetak Monitoring Dana Kas</button>'+
+  '</div><p class="muted">Stempel Digital Approved hanya tercetak untuk petugas yang benar-benar telah menandatangani secara elektronik. Jika transaksi pada periode ini berubah, tanda tangan harus diulang.</p></div>';
+ return panel('Tambah Penggunaan Dana',
+  form('expense',field('tx_date','Tanggal','date',localDay(),'required')+
+  field('description','Uraian','text','','required maxlength="1000"')+
+  num('amount','Kredit / Pengeluaran (Rp)','')+field('reference','Nomor Bukti')+
+  noteField('notes','Keterangan'),'Simpan Penggunaan'))+
+ panel('Monitoring Dana Kas/Petty Cash',
+  '<div class="toolbar pc-monitoring-toolbar">'+
+  form('monitor-filter',field('monitor_from','Tanggal Mulai','date',from,'required')+
+  field('monitor_to','Tanggal Akhir','date',to,'required'),'Terapkan Periode')+
+  '<span class="muted">Periode '+e(from)+' sampai '+e(to)+'</span></div>'+
+  approvalsBlock+
+  '<p class="muted">Tabel pemantauan dana belum dikembalikan ditampilkan di bawah ini. Cetak Monitoring menggunakan seluruh transaksi Debit/Kredit sesuai periode, dengan tujuh kolom.</p>'+
+  activeTable(l));
+}
 function refunds(l){return panel('Pengembalian Dana dari Keuangan',l.active.length?form('refund','<label>Penggunaan Dana<select name="expense_id" required><option value="">Pilih Penggunaan</option>'+l.active.map(x=>opt(x.id,x.description+' — sisa '+rp(x.remaining))).join('')+'</select></label>'+field('tx_date','Tanggal Penerimaan','date',localDay(),'required')+num('amount','Debit / Diterima (Rp)','')+field('reference','Nomor Bukti Penerimaan','text','','required')+field('evidence_name','Nama Link Bukti','text','','required maxlength="200"')+field('evidence_url','Link Bukti Pengembalian Dana','url','','required placeholder="https://"')+noteField('notes','Keterangan'),'Catat Pengembalian'):'<p>Semua Penggunaan Dana Sudah Diselesaikan.</p>')+panel('Histori Pengembalian',table(['Tanggal','Uraian','Debit','Nomor Bukti','Link Bukti','Keterangan','Aksi'],M.entries.filter(x=>x.kind==='refund').map(x=>[e(x.tx_date),e(x.description),rp(x.amount),e(x.reference),proof(x),e(x.notes),editButton(x)])));}
 function opname(l){
  const date=missingSaturdays(M.account.opening_date,localDay(),M.counts.map(c=>c.report_date))[0];
@@ -230,10 +259,43 @@ async function removeUser(id){
  else{await store.rpc('pc_revoke_user_access',{p_workspace:M.ws,p_user:id});await load();}
  M.notice='Pengguna dihapus dari daftar Petty Cash. Akses modul lain tetap dipertahankan.';
 }
-function administration(){const balance=panel('Saldo Awal',M.account?'<p>Saldo Awal: <b>'+rp(M.account.opening_balance)+'</b> · '+e(M.account.opening_date)+'</p>':form('opening',field('opening_date','Tanggal Saldo Awal','date',localDay(),'required')+num('opening_balance','Saldo Awal (Rp)',''),'Tetapkan Saldo Awal'));
- if(DEMO)return balance+panel('Petugas Approval Cash Opname','<p>Atur tingkat approval melalui Edit Pengguna pada User & Access Management. Pilih peran pada sidebar untuk mencoba masing-masing tahap.</p>');
- const people=M.members.filter(m=>['super_admin','admin'].includes(m.role)||M.grants.some(g=>g.user_id===m.user_id&&g.enabled));
- return balance+panel('Petugas Approval Cash Opname','<p>Pilih dua akun berbeda yang memiliki akses. Penyusun harus Officer. Penetapan juga dapat dilakukan langsung melalui User & Access Management.</p>'+form('approval-roles',keys.map((k,i)=>'<label>'+e(labels[i])+'<select name="'+k+'" required><option value="">Pilih Pengguna</option>'+people.filter(m=>i!==0||m.role==='officer').map(m=>opt(m.user_id,person(m.user_id),M.approvalRoles?.[k])).join('')+'</select></label>').join(''),'Simpan Petugas Approval'));}
+function administration(){
+ const balance=panel('Saldo Awal',M.account?
+  '<p>Saldo Awal: <b>'+rp(M.account.opening_balance)+'</b> · '+e(M.account.opening_date)+'</p>':
+  form('opening',field('opening_date','Tanggal Saldo Awal','date',localDay(),'required')+
+  num('opening_balance','Saldo Awal (Rp)',''),'Tetapkan Saldo Awal'));
+ const people=M.members.filter(m=>['super_admin','admin'].includes(m.role)||
+   M.grants.some(g=>g.user_id===m.user_id&&g.enabled));
+ const cashOptions=(key,i)=>'<label>'+e(labels[i])+
+  '<select name="'+key+'" required><option value="">Pilih Pengguna</option>'+
+  people.filter(m=>i!==0||m.role==='officer').map(m=>opt(m.user_id,person(m.user_id),M.approvalRoles?.[key])).join('')+
+  '</select></label>';
+ const externalFields=(values)=>field('external_approver_name','Disetujui Oleh · Nama Lengkap (tanda tangan manual)',
+  values?.external_approver_name||'','required maxlength="120"')+
+  field('external_approver_title','Disetujui Oleh · Jabatan (tanpa akses aplikasi)',
+  values?.external_approver_title||'','required maxlength="120"');
+ const cashForm=form('approval-roles',
+  keys.map(cashOptions).join('')+externalFields(M.approvalRoles),
+  'Simpan Petugas Approval Cash Opname');
+ const monitoringValues=M.monitoringRoles;
+ const monitoringForm=form('monitoring-roles',
+  '<label>Disusun Oleh<select name="prepared_id" required><option value="">Pilih Pengguna</option>'+
+   people.map(m=>opt(m.user_id,person(m.user_id),monitoringValues?.prepared_id)).join('')+'</select></label>'+
+  '<label>Diperiksa Oleh<select name="reviewed_id" required><option value="">Pilih Pengguna</option>'+
+   people.map(m=>opt(m.user_id,person(m.user_id),monitoringValues?.reviewed_id)).join('')+'</select></label>'+
+  externalFields(monitoringValues),'Simpan Approval Cetak Monitoring');
+ return balance+
+  panel('Petugas Approval Cash Opname',
+   '<p>Disusun Oleh dan Diperiksa Oleh menggunakan akun aplikasi serta stempel Digital Approved bertanggal. Disetujui Oleh cukup Nama Lengkap dan Jabatan untuk tanda tangan manual; tidak memperoleh akses login.</p>'+cashForm+
+   '<p class="muted">Disusun: '+e(person(M.approvalRoles?.officer_id||'Belum diatur'))+
+   ' · Diperiksa: '+e(person(M.approvalRoles?.manager_id||'Belum diatur'))+
+   ' · Disetujui (manual): '+e(M.approvalRoles?.external_approver_name||'Belum diatur')+'</p>')+
+  panel('Approval Cetak Monitoring Dana Kas',
+   '<p>Atur tiga penandatangan. Dua tahap pertama merupakan persetujuan elektronik dengan tanggal; pihak Disetujui Oleh menandatangani dokumen cetak secara manual tanpa akses aplikasi.</p>'+monitoringForm+
+   '<p class="muted">Disusun: '+e(person(monitoringValues?.prepared_id||'Belum diatur'))+
+   ' · Diperiksa: '+e(person(monitoringValues?.reviewed_id||'Belum diatur'))+
+   ' · Disetujui (manual): '+e(monitoringValues?.external_approver_name||'Belum diatur')+'</p>');
+}
 function printCash(c){const a=approvals(c.id);if(a.length!==2)return;
  const l=ledger(M.account.opening_balance,M.entries.filter(x=>x.tx_date<=c.report_date)),d=c.denominations||{},f=n=>Number(n||0).toLocaleString('id-ID'),row=x=>'<tr>'+x.map(v=>'<td>'+v+'</td>').join('')+'</tr>',date=new Intl.DateTimeFormat('id-ID',{dateStyle:'long',timeZone:'UTC'}).format(new Date(c.report_date+'T00:00:00Z'));
  const report='<div class="cash-print"><div class="print-heading"><img class="arf-print-logo" src="data:image/png;base64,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" alt="Abdul Rasyid Foundation"><h2>LAPORAN CASH OPNAME</h2><b>TANGGAL : '+e(date)+'</b>'+(DEMO?'<p>SIMULASI — BUKAN DOKUMEN RESMI</p>':'')+'</div><p>Pada hari ini tanggal '+e(date)+' telah dilakukan cash opname KAS di Kantor Pusat. Adapun laporan cash opname di bawah ini adalah:</p><h3>1 &nbsp; SALDO AWAL</h3><table class="summary"><tbody>'+row(['Saldo Awal',f(M.account.opening_balance)])+row(['Pengeluaran Neto (Belum Dikembalikan)',f(l.outstanding)])+row(['Saldo Akhir',f(c.book_balance)])+'</tbody></table><h3>2 &nbsp; SALDO MENURUT FISIK</h3><table><thead><tr><th>No.</th><th colspan="5">Nilai Nominal</th><th>Jumlah (Rp)</th></tr></thead><tbody>'+denominations.map(([key],i)=>row([i+1,'Pecahan',f(key.split('_')[0]),i<8?'Kertas':'Logam',f(d[key]),i<8?'Lbr':'Logam',f(Number(key.split('_')[0])*Number(d[key]||0))])).join('')+'<tr><th colspan="6">Total Pecahan</th><th>'+f(physicalAmount(d))+'</th></tr></tbody></table><table><tbody>'+row(['14','Jumlah Uang Rusak',f(c.damaged_cash)])+row(['15','Materai (Nonkas)',f(c.stamps)])+'</tbody></table><h3>16 &nbsp; Kasbon</h3><table><thead><tr><th>Tgl.</th><th>Nama</th><th>Keperluan Cash Bon</th><th>Jumlah (Rp)</th></tr></thead><tbody>'+row([e(c.report_date),e(c.advance_name||'—'),e(c.advance_purpose||'—'),f(c.cash_advance)])+'<tr><th colspan="3">Total Kasbon</th><th>'+f(c.cash_advance)+'</th></tr></tbody></table><table><thead><tr><th colspan="2">Yang Masih Dalam Proses Reimbursement (Informasi Nonkas)</th></tr></thead><tbody>'+(l.active.length?l.active.map(x=>row([e(x.description),f(x.remaining)])).join(''):row(['—','0']))+'<tr><th>Total Outstanding</th><th>'+f(c.pending_reimbursement)+'</th></tr></tbody></table><table class="summary"><tbody>'+row(['TOTAL FISIK CASH OPNAME',f(c.physical_total)])+row(['SALDO MENURUT BUKU KAS HARIAN',f(c.book_balance)])+row(['SELISIH (+/-)',f(c.difference)])+'</tbody></table><p>Keterangan: '+e(c.notes||'—')+'</p><div class="signatures">'+labels.map((label,i)=>'<div><b>'+e(label)+'</b><div class="signed">Persetujuan Elektronik<br>'+e(a[i].created_at.slice(0,10))+'</div><b>'+e(a[i].actor_name)+'</b></div>').join('')+'</div></div>';
