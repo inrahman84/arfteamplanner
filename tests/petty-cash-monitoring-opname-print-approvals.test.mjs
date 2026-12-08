@@ -159,25 +159,37 @@ test('Monitoring approval signatures are genuine and bound to current report fin
  assert.ok(app.includes('BELUM LENGKAP PERSETUJUAN DIGITAL'));
 });
 
-test('Administration accepts separate editable names for Cash and Monitoring with verified actor retained',()=>{
+test('Administration provides only two saved users plus one manual approver for both print types',()=>{
  const admin=app.slice(app.indexOf('function administration(){'),app.indexOf('function invokePettyPrint(',app.indexOf('function administration(){')));
- assert.ok(admin.includes("field('prepared_print_name'"));
- assert.ok(admin.includes("field('reviewed_print_name'"));
- assert.ok(admin.includes("printableNames(M.approvalRoles)"));
- assert.ok(admin.includes("printableNames(monitoringValues)"));
- assert.ok(app.includes("verifiedName:a[0].actor_name"));
- assert.ok(app.includes("verifiedName:a[1].actor_name"));
- assert.ok(app.includes("verifiedName:prepared?.actor_name"));
- assert.ok(app.includes("verifiedName:reviewed?.actor_name"));
- assert.ok(app.includes('Akun yang menyetujui:'));
- assert.ok(app.includes("prepared_print_name=String(f.prepared_print_name||'').trim()"));
- assert.ok(app.includes("reviewed_print_name=String(f.reviewed_print_name||'').trim()"));
- const sqlNames=readFileSync(new URL('../sql/20261208_petty_print_signer_names.sql',import.meta.url),'utf8');
- assert.ok(sqlNames.includes('ALTER TABLE public.pc_approval_roles'));
- assert.ok(sqlNames.includes('ALTER TABLE public.pc_monitoring_approval_roles'));
- assert.ok(sqlNames.includes('prepared_print_name'));
- assert.ok(sqlNames.includes('reviewed_print_name'));
- assert.ok(!sqlNames.includes('actor_name='));
+ assert.ok(admin.includes("roleSelect('Disusun Oleh','officer_id'"));
+ assert.ok(admin.includes("roleSelect('Diperiksa Oleh','manager_id'"));
+ assert.ok(admin.includes("roleSelect('Disusun Oleh','prepared_id'"));
+ assert.ok(admin.includes("roleSelect('Diperiksa Oleh','reviewed_id'"));
+ assert.ok(admin.includes("field('external_approver_name'"));
+ assert.ok(admin.includes("field('external_approver_title'"));
+ assert.ok(!admin.includes("field('prepared_print_name'"));
+ assert.ok(!admin.includes("field('reviewed_print_name'"));
+ assert.ok(!admin.includes("printableNames("));
+ assert.ok(admin.includes('values?.external_approver_name'));
+ assert.ok(admin.includes('values?.external_approver_title'));
+ assert.ok(admin.includes('M.approvalRoles?.officer_id'));
+ assert.ok(admin.includes('M.monitoringRoles'));
+ assert.ok(app.includes('await load();'));
+});
+
+test('Cash and Monitoring print verified actual names plus Jabatan and omit duplicate account annotation',()=>{
+ const printed=app.slice(app.indexOf('function signatureColumns('),app.indexOf('const financeViews='));
+ const cash=app.slice(app.indexOf('function printCash(c){'),app.indexOf('function render(){'));
+ const monitor=app.slice(app.indexOf('function printMonitoring(){'),app.indexOf('function printCash(c){'));
+ assert.ok(printed.includes("e(x.name||'[Nama Lengkap]')"));
+ assert.ok(printed.includes("e(x.titleRole||'[Jabatan]')"));
+ assert.ok(!printed.includes('Akun yang menyetujui:'));
+ assert.ok(!app.includes('Akun yang menyetujui:'));
+ assert.ok(cash.includes("name:a[0].actor_name,titleRole:personTitle(a[0].actor_id)"));
+ assert.ok(cash.includes("name:a[1].actor_name,titleRole:personTitle(a[1].actor_id)"));
+ assert.ok(monitor.includes("name:prepared?.actor_name||person(role.prepared_id||'')"));
+ assert.ok(monitor.includes("name:reviewed?.actor_name||person(role.reviewed_id||'')"));
+ assert.ok(app.includes("const personTitle=id=>userJobTitle(id)||'Jabatan belum diisi';"));
 });
 
 test('Monitoring print only renders 7 transaction fields and official summary/signers outside table',()=>{
