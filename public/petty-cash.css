@@ -163,3 +163,11 @@
 .pc-monitoring-approval-actions:empty{display:none}
 .pc-monitoring-approval-actions .pc-approval-action{font-weight:800;background:#009b4c;color:white;min-height:40px}
 @media(max-width:700px){.pc-monitoring-approval-top{grid-template-columns:1fr}.pc-monitor-approval-toggle{flex-wrap:wrap}.pc-print-monitor-button{width:100%}}
+
+/* Petty Cash user identity: editable Jabatan, displayed consistently in cards,
+   approval selectors, saved summaries and printed signatures. */
+.pc-user-job{display:block;margin-top:5px;font-size:11px;line-height:1.5;font-weight:700;color:#346b4b;overflow-wrap:anywhere}
+.pc-signer-summary{margin-top:14px;padding:10px 12px;background:#f4f8f5;border:1px solid #dfe9e2;border-radius:9px;color:#315d42;font-size:11px;line-height:1.7;overflow-wrap:anywhere}
+.pc-signer-summary b{color:#073b2d}
+.cash-print .pc-signer-position{display:block;line-height:1.35;font-size:8.5pt;color:#264b38;font-weight:600;max-width:100%;overflow-wrap:anywhere}
+@media(max-width:700px){.pc-signer-summary{font-size:11px}}
