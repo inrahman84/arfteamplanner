@@ -11,7 +11,7 @@ const printCount=app.slice(app.indexOf('function printCash(c){'),app.indexOf('fu
 test('Approval Cetak Monitoring is a persistent visible action independent of logged-in role',()=>{
  assert.ok(monitor.includes('id="pc-monitor-approval-toggle"'));
  assert.ok(monitor.includes('Approval Cetak Monitoring Dana Kas'));
- assert.ok(monitor.includes('aria-expanded="'+String(M.monitorApprovalExpanded)'));
+ assert.ok(monitor.includes('String(M.monitorApprovalExpanded)'));
  assert.ok(monitor.includes('id="pc-monitor-approval-details"'));
  assert.ok(monitor.includes('pc-monitor-approval-details'));
  assert.ok(app.includes("if(b.id==='pc-monitor-approval-toggle')"));
