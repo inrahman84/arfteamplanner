@@ -138,3 +138,12 @@
 .pc-manual-approval-step b{font-size:12px}
 .pc-manual-approval-step small{display:block;margin-top:6px;font-size:11px;line-height:1.5;overflow-wrap:anywhere}
 @media(max-width:750px){.pc-steps{grid-template-columns:minmax(0,1fr)}}
+
+/* Cash / Monitoring print: keep third signatory's handwriting space empty,
+   while retaining the real approved actor whenever a custom print name differs. */
+.cash-print .pc-manual-signature{min-height:52pt;visibility:hidden;font-size:0}
+.cash-print .pc-digital-actor{font-size:7pt;line-height:1.25;color:#335744;max-width:170pt;overflow-wrap:anywhere}
+@media print{
+ .cash-print .pc-manual-signature{min-height:52pt;visibility:hidden}
+ .cash-print .pc-digital-actor{color:#333}
+}
