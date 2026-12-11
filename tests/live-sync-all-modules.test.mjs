@@ -82,7 +82,7 @@ test('Authenticated WebSocket joins realtime with one RLS event subscription and
  assert.deepEqual(join.payload.config.postgres_changes,[{
   event:'*',schema:'public',table:'app_sync_versions',filter:'workspace_id=eq.'+UUID
  }]);
- assert.equal(join.ref,join.join_ref?.split('-join')[0]||join.ref); // join ref shares the topic prefix
+ assert.equal(join.join_ref,join.topic+'-join'); // stable Phoenix join reference
  h.sync.stop();
  assert.equal(ws.readyState,3);
 });
