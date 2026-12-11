@@ -370,3 +370,85 @@ export function mediaContentStatusCounts(contents=[],statuses=['Planned','In Pro
  const rows=statuses.map(status=>({status,count:contents.filter(c=>!c.archived_at&&c.status===status).length}));
  return {total:rows.reduce((total,row)=>total+row.count,0),rows};
 }
+
+/** Full WIB calendar month boundaries used by Analytics and Dashboard. */
+export function mediaMonthBounds(month){
+ mediaMonthMondays(month); // validates YYYY-MM.
+ const [y,m]=month.split('-').map(Number);
+ return {from:month+'-01',to:month+'-'+String(new Date(Date.UTC(y,m,0)).getUTCDate()).padStart(2,'0')};
+}
+/** Rank monthly achievements by RAW actual/target ratio so above-target
+ * contributors appear ahead of those merely approaching 100%. */
+export function mediaRankMonthly(rows=[]){
+ const completion=row=>{
+  const target=Number(row.quotaIG||0)+Number(row.quotaTT||0);
+  return target>0?(Number(row.ig||0)+Number(row.tt||0))/target*100:null;
+ };
+ return [...rows].map(row=>({...row,rawCompletion:completion(row)}))
+  .sort((a,b)=>{
+   const av=a.rawCompletion??-1,bv=b.rawCompletion??-1;
+   return bv-av||
+    (b.ig+b.tt)-(a.ig+a.tt)||
+    (a.school?.name||'').localeCompare(b.school?.name||'','id')||
+    (a.coordinator||'').localeCompare(b.coordinator||'','id');
+  }).map((row,i)=>({...row,rank:i+1}));
+}
+/** Coordinator queue always follows MANAGER assignments (one school -> one
+ * central coordinator). The pending list is filtered by reporting period.
+ * Higher-role actions are attribution to real actor IDs, never assigned to
+ * coordinators who did not actually review or verify. */
+export function mediaReviewerQueue({
+ members=[],people=[],assignments=[],contents=[],publications=[],reviews=[],
+ from='',to='',scope='ALL',schoolId=''
+}={}){
+ if(!['ALL','ARF','SCHOOL'].includes(scope))throw Error('Invalid media scope');
+ const names=new Map(people.map(p=>[p.id,p.full_name||p.username||'Pengguna']));
+ const roleById=new Map(members.map(m=>[m.user_id,m.role]));
+ const schoolOwner=new Map(assignments.map(a=>[a.school_id,a.coordinator_id]));
+ const live=contents.filter(c=>!c.archived_at).filter(c=>
+  (scope==='ALL'||c.scope===scope)&&(!schoolId||c.school_id===schoolId));
+ const contentById=new Map(live.map(c=>[c.id,c]));
+ const assignedSchools=(userId)=>new Set(assignments.filter(a=>a.coordinator_id===userId)
+  .map(a=>a.school_id).filter(id=>!schoolId||id===schoolId));
+ const day=timestamp=>{
+  if(!timestamp)return '';
+  try{return mediaPeriodFor(timestamp).slice(0,10);}catch{return '';}
+ };
+ const inRange=timestamp=>{const d=day(timestamp);return !!d&&d>=from&&d<=to;};
+ const pendingReviews=live.filter(c=>c.status==='In Review'&&inRange(c.planned_at||c.created_at));
+ const pendingPublications=publications.filter(p=>p.verification_status==='pending'&&
+  contentById.has(p.content_id)&&inRange(p.actual_at||p.submitted_at||p.created_at));
+ const coordinators=members.filter(m=>m.active!==false&&m.role==='ARF_MEDIA_COORDINATOR')
+  .map(m=>{
+   const schools=assignedSchools(m.user_id);
+   const review=pendingReviews.filter(c=>schools.has(c.school_id)).length;
+   const verification=pendingPublications.filter(p=>schools.has(contentById.get(p.content_id)?.school_id)).length;
+   return {userId:m.user_id,name:names.get(m.user_id)||m.user_id,schools:schools.size,
+    pendingReview:review,pendingVerification:verification,total:review+verification};
+  }).sort((a,b)=>b.total-a.total||a.name.localeCompare(b.name,'id'));
+ const unassignedReview=pendingReviews.filter(c=>c.scope==='ARF'||
+  (c.scope==='SCHOOL'&&!schoolOwner.has(c.school_id))).length;
+ const unassignedVerification=pendingPublications.filter(p=>{
+  const c=contentById.get(p.content_id);
+  return c?.scope==='ARF'||(c?.scope==='SCHOOL'&&!schoolOwner.has(c.school_id));
+ }).length;
+ const higher=new Map();
+ const add=(id,kind)=>{
+  if(!id)return;
+  const role=roleById.get(id)||'PERAN_LAIN';
+  if(['ARF_MEDIA_COORDINATOR','SCHOOL_MEDIA_COORDINATOR'].includes(role))return;
+  const entry=higher.get(id)||{userId:id,name:names.get(id)||id,role,
+    reviewed:0,verified:0};
+  if(kind==='review')entry.reviewed++;
+  else entry.verified++;
+  higher.set(id,entry);
+ };
+ for(const r of reviews)
+  if(contentById.has(r.content_id)&&inRange(r.created_at))add(r.reviewer_id,'review');
+ for(const p of publications)
+  if(contentById.has(p.content_id)&&['verified','rejected'].includes(p.verification_status)&&
+    inRange(p.verified_at))add(p.verified_by,'verification');
+ return {coordinators,unassignedReview,unassignedVerification,
+  higher:[...higher.values()].sort((a,b)=>(b.reviewed+b.verified)-(a.reviewed+a.verified)||
+   a.name.localeCompare(b.name,'id'))};
+}

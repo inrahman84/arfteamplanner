@@ -27,7 +27,7 @@ test('Media XLSX is a complete Office workbook with styles and data instead of i
  const styles=parts.get('xl/styles.xml');
  assert.ok(sheet.includes('SDS Pendidikan &amp; Pembelajaran'));
  assert.ok(sheet.includes('Media Performance')===false);
- assert.ok(sheet.includes('Minggu WIB'));
+ assert.ok(sheet.includes('Periode WIB'));
  assert.ok(sheet.includes('2026-11-23'));
  assert.ok(sheet.includes('N/A'));
  assert.ok(sheet.includes('75'));

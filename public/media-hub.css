@@ -485,3 +485,42 @@ html,body,#media-root{width:100%;max-width:100%;overflow-x:clip}
 @media(max-width:480px){
  .mh-mobile-sort-controls{grid-template-columns:minmax(0,1fr)}
 }
+
+/* V3 monthly-only Analytics: full-width ranked targets and precise period filters. */
+.mh-analytics-month-only{grid-template-columns:minmax(0,1fr);width:100%}
+.mh-analytics-month-only>.mh-analytics-target-card{min-width:0;max-width:100%}
+.mh-target-rank{display:inline-flex;align-items:center;justify-content:center;min-width:24px;min-height:24px;padding:3px 5px;border-radius:7px;background:#e4f1e8;color:#166437;font-size:11px;font-weight:850;margin-right:7px}
+.mh-analytics-target-row:first-child .mh-target-rank{background:#f5ead1;color:#89601d}
+.mh-filterbar .mh-field input[type="date"],.mh-filterbar .mh-field input[type="month"]{min-width:0;max-width:100%}
+/* Dashboard coordinator queue + actual approval attribution by higher roles. */
+.mh-reviewer-queue{min-width:0}
+.mh-reviewer-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:4px 0 14px}
+.mh-reviewer-kpis>.mh-stat{padding:12px;min-width:0}
+.mh-reviewer-kpis>.mh-stat strong{font-size:24px}
+.mh-reviewer-list{display:flex;flex-direction:column;gap:8px;min-width:0}
+.mh-reviewer-row{display:grid;grid-template-columns:minmax(150px,2.5fr) repeat(2,minmax(65px,1fr)) minmax(85px,1fr);gap:8px;align-items:center;padding:10px;border:1px solid #dfe9e2;border-radius:10px;min-width:0;background:#fafdfa}
+.mh-reviewer-name{min-width:0}
+.mh-reviewer-name strong{display:block;color:#0b432b;font-size:12px;overflow-wrap:anywhere}
+.mh-reviewer-name small,.mh-reviewer-row>div:not(:first-child)>small{display:block;font-size:10px;color:#788e7e;margin-top:3px}
+.mh-reviewer-row>div:not(:first-child)>b{font-size:18px;color:#14533a}
+.mh-reviewer-total{font-size:11px;font-weight:800;color:#14563c;text-align:right}
+.mh-higher-review{margin-top:14px;padding:11px 12px;border:1px solid #dbe7de;border-radius:9px}
+.mh-higher-review summary{cursor:pointer;font-weight:700;color:#164a34;font-size:12px}
+.mh-reviewer-activity{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-top:10px;padding:8px 0;border-top:1px solid #e8eee9;color:#174832;font-size:12px}
+.mh-reviewer-activity small{font-size:10px;color:#728776}
+.mh-reviewer-activity>span{margin-left:auto;font-size:11px;font-weight:700}
+/* Manager-only school assignment editor. One school = one responsible coordinator. */
+.mh-assignment-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px;min-width:0}
+.mh-assignment-card{border:1px solid #dce6de;border-radius:12px;padding:14px;background:#fcfefc;min-width:0}
+.mh-assignment-card-head{display:flex;justify-content:space-between;gap:9px;align-items:center;margin-bottom:12px}
+.mh-assignment-card h4{font-size:13px;color:#0e4931;margin:0}
+.mh-assignment-card-head>span{font-size:10px;color:#66846f;text-align:right}
+.mh-assignment-list{display:flex;flex-direction:column;gap:6px;max-height:430px;overflow-y:auto;overflow-x:hidden;padding-right:4px}
+.mh-school-assignment-choice{display:flex;align-items:flex-start;gap:8px;padding:9px;border:1px solid #e6ede7;border-radius:8px;cursor:pointer;min-width:0;font-size:11px;color:#153e2a}
+.mh-school-assignment-choice:has(input:checked){background:#ecf8f0;border-color:#8fc8a3}
+.mh-school-assignment-choice input{flex:0 0 auto;margin-top:2px;accent-color:#087744;width:15px;height:15px}
+.mh-school-assignment-choice>span{min-width:0;overflow-wrap:anywhere}
+.mh-school-assignment-choice strong{display:block;line-height:1.4}
+.mh-school-assignment-choice small{display:block;font-size:10px;line-height:1.4;color:#7b9081}
+.mh-assignment-actions{margin-top:11px;display:flex;justify-content:flex-end}
+@media(max-width:620px){.mh-reviewer-row{grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr));gap:7px}.mh-reviewer-total{grid-column:1/-1;text-align:left}.mh-reviewer-kpis{grid-template-columns:1fr}.mh-assignment-grid{grid-template-columns:minmax(0,1fr)}}
