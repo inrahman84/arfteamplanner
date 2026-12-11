@@ -25,7 +25,7 @@ export function createLiveSync({
  if(!LIVE_MODULES.includes(module))throw Error('Unsupported live module');
  let stopped=true,socket=null,scope='',topic='',subscriptionId=null,reference=0,
   revision=null,pending=false,inFlight=false,flushTimer=null,
-  reconnectTimer=null,heartTimer=null,pollTimer=null,attempt=0,token='',connected=false;
+  reconnectTimer=null,heartTimer=null,pollTimer=null,attempt=0,token='',connected=false,authenticatedUser='';
  const cfg=win?.__WORKFLOW_CONFIG__||{};
  const usable=()=>!stopped&&!!store.connected&&!!store.user&&
   !!store.session?.access_token&&!!cfg.supabaseUrl&&!!cfg.supabaseAnonKey;
@@ -61,9 +61,16 @@ export function createLiveSync({
  async function flush(){
   if(!pending||stopped||inFlight||!usable()||!canRefresh())return;
   pending=false;inFlight=true;
-  try{await refresh();}
+  let completed=false;
+  try{await refresh();completed=true;}
   catch(err){pending=true;console.warn('Live data update failed:',err?.message||err);}
-  finally{inFlight=false;}
+  finally{
+   inFlight=false;
+   // If another user's change arrived DURING the REST reload, the first
+   // response may not contain it. Reconcile promptly rather than waiting
+   // for the 20-second fallback poll. Failed requests retain backoff via poll.
+   if(completed&&pending&&!stopped&&canRefresh())queue();
+  }
  }
  async function checkRevision(){
   if(!usable()||!scope)return;
@@ -85,14 +92,15 @@ export function createLiveSync({
  }
  async function connect(){
   if(!usable()||doc?.visibilityState==='hidden')return;
-  const wanted=currentScope();
-  if(!wanted){clearConnection();scope='';return;}
-  if(socket&&scope===wanted&&[0,1].includes(socket.readyState))return;
+  const wanted=currentScope(),userId=store.user?.id||'';
+  if(!wanted){clearConnection();scope='';authenticatedUser='';return;}
+  if(socket&&scope===wanted&&authenticatedUser===userId&&
+   [0,1].includes(socket.readyState))return;
   clearConnection();
-  scope=wanted;revision=null;connected=false;
+  scope=wanted;authenticatedUser=userId;revision=null;connected=false;
   try{
    await store.ensureToken();
-   if(!usable()||scope!==currentScope())return;
+   if(!usable()||scope!==currentScope()||authenticatedUser!==store.user?.id)return;
    token=store.session.access_token;
    const base=new URL(cfg.supabaseUrl);
    if(!['https:','http:'].includes(base.protocol))throw Error('Invalid Supabase URL');
@@ -162,14 +170,36 @@ export function createLiveSync({
   }catch(error){console.warn('Realtime connect:',error?.message||error);scheduleReconnect();}
  }
  function reconcile(){
-  if(stopped||!usable())return;
-  if(currentScope()!==scope){void connect();return;}
+  if(stopped)return;
+  if(!usable()){
+   // Logout must terminate the previous account's authenticated socket.
+   clearConnection();scope='';authenticatedUser='';revision=null;pending=false;
+   return;
+  }
+  if(currentScope()!==scope||authenticatedUser!==store.user?.id){
+   void connect();return;
+  }
   if(!socket||socket.readyState>1){void connect();}
   else void checkRevision();
   if(pending)void flush();
  }
  function onVisible(){if(doc?.visibilityState!=='hidden'){reconcile();queue();}}
  function onFocusOut(){if(pending)setTimeoutFn(()=>{void flush();},100);}
+ function onSessionChange(){
+  if(stopped)return;
+  if(!usable()||authenticatedUser!==store.user?.id){
+   clearConnection();scope='';authenticatedUser='';revision=null;pending=false;
+   if(usable())void connect();
+   return;
+  }
+  if(socket?.readyState===1&&store.session.access_token!==token){
+   token=store.session.access_token;
+   frame('access_token',{access_token:token});
+  }
+  // A token refresh may be occurring during connect(); do not open a
+  // duplicate socket while the original authenticated join is in flight.
+  if(!socket&&!scope)void connect();
+ }
  function start(){
   if(!stopped)return;
   stopped=false;
@@ -177,12 +207,10 @@ export function createLiveSync({
   doc?.addEventListener('visibilitychange',onVisible);
   doc?.addEventListener('focusout',onFocusOut);
   win?.addEventListener('online',onVisible);
+  win?.addEventListener('arf:session-change',onSessionChange);
   pollTimer=setIntervalFn(()=>{
    if(doc?.visibilityState==='hidden'||stopped)return;
-   if(currentScope()!==scope){void connect();return;}
-   if(!connected)reconcile();
-   else void checkRevision();
-   if(pending)void flush();
+   reconcile();
   },Math.max(5000,pollMs));
   void connect();
  }
@@ -193,9 +221,10 @@ export function createLiveSync({
   doc?.removeEventListener('visibilitychange',onVisible);
   doc?.removeEventListener('focusout',onFocusOut);
   win?.removeEventListener('online',onVisible);
-  clearConnection();
+  win?.removeEventListener('arf:session-change',onSessionChange);
+  clearConnection();authenticatedUser='';
  }
- function scopeChanged(){if(!stopped){clearConnection();scope='';void connect();}}
+ function scopeChanged(){if(!stopped){clearConnection();scope='';authenticatedUser='';void connect();}}
  return {start,stop,scopeChanged,queueRefresh:queue,
   getStatus:()=>({connected,scope,pending,revision})};
 }
