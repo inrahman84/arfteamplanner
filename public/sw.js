@@ -1,5 +1,5 @@
-const VERSION='workflow-planner-v1.8.2-dependent-user-filters';
-const ASSETS=['/','/index.html','/app.css','/app.js','/icon.svg','/manifest.webmanifest','/media-hub.html','/media-hub.js','/media-hub.css','/media-utils.js','/media-export.js'];
+const VERSION='workflow-planner-live-sync-20261211';
+const ASSETS=['/','/index.html','/app.css','/app.js','/icon.svg','/manifest.webmanifest','/media-hub.html','/media-hub.js','/media-hub.css','/media-utils.js','/media-export.js','/live-sync.js','/petty-cash.js','/petty-cash.css'];
 self.addEventListener('install',event=>{event.waitUntil(caches.open(VERSION).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==VERSION).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});
 self.addEventListener('fetch',event=>{
