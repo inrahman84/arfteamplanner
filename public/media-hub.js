@@ -299,7 +299,7 @@ function dashboardReviewQueue(){
  const pendingVerification=data.coordinators.reduce((n,r)=>n+r.pendingVerification,0)+data.unassignedVerification;
  const top=data.higher.length?
   data.higher.map(r=>'<div class="mh-reviewer-activity"><strong>'+text(r.name)+'</strong>'+
-   '<small>'+text(mediaRoleLabel(r.role)||r.role)+'</small>'+
+   '<small>'+text(r.role==='ARF_MANAGER'?mediaRoleLabel(r.role):r.role)+'</small>'+
    '<span>Review '+r.reviewed+' · Verifikasi '+r.verified+'</span></div>').join(''):
   '<p class="mh-note">Belum ada review atau verifikasi yang dilakukan ARF Manager atau role di atas koordinator pada periode ini.</p>';
  const rows=data.coordinators.map(r=>
