@@ -6,7 +6,7 @@ export function createMediaPerformanceXlsx(rows,period) {
  const records=rows.map((x,i)=>[
   x.rank||i+1,x.school.name+(x.coordinator?' · '+x.coordinator:''),x.school.regional||'',period,
   x.ig,x.quotaIG,x.tt,x.quotaTT,x.pending,
-  x.rawCompletion===null?'N/A':Number(x.rawCompletion.toFixed(1))
+  x.rawCompletion==null?(x.eligible?x.score:'N/A'):Number(x.rawCompletion.toFixed(1))
  ]);
  const xml='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
   '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'+
