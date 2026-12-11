@@ -576,38 +576,42 @@ function metricsLineMarks(rows,key,label,color){
  return '<article class="mh-metric-tile"><div class="mh-metric-tile-head"><h3>'+text(label)+'</h3><strong>'+format(last)+'</strong></div>'+
   '<svg viewBox="0 0 '+w+' '+h+'" class="mh-metric-svg" role="img" aria-label="'+text('Line and Marks '+label+' dari '+rows.length+' tanggal pengamatan')+'">'+plot+'</svg></article>';
 }
-function analyticsTargetChart(rows,period){
- const isWeek=period==='week';
- const title=isWeek?'Capaian Target Mingguan':'Capaian Target Bulanan';
- const stamp=isWeek?'Minggu mulai '+M.week:'Bulan '+M.month;
- const sorted=[...rows].sort((a,b)=>(a.school?.name||'').localeCompare(b.school?.name||'','id')||
-  (a.coordinator||'').localeCompare(b.coordinator||'','id'));
+function analyticsTargetChart(rows){
+ const ranked=mediaRankMonthly(rows);
+ const {from,to}=reportingBounds();
  const oneBar=(actual,quota,label,colour)=>{
-  const fraction=quota>0?Math.min(100,Math.round(actual/quota*100)):0;
+  const percent=quota>0?Math.round(actual/quota*100):0;
+  const fraction=Math.min(100,Math.max(0,percent));
   return '<div class="mh-target-channel">'+
-   '<div class="mh-target-channel-head"><span>'+label+'</span><strong>'+actual+'/'+quota+'</strong></div>'+
-   '<div class="mh-target-track" role="progressbar" aria-label="'+text(label+' '+actual+' dari '+quota)+'" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+fraction+'">'+
+   '<div class="mh-target-channel-head"><span>'+label+'</span><strong>'+actual+'/'+quota+
+    (percent>100?' · '+percent+'%':'')+'</strong></div>'+
+   '<div class="mh-target-track" role="progressbar" aria-label="'+text(label+' '+actual+' dari '+quota)+
+    '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+fraction+'">'+
    '<span class="mh-target-fill" style="width:'+fraction+'%;background:'+colour+'"></span></div></div>';
  };
  return '<section class="mh-card mh-analytics-target-card">'+
-  heading(title,'Grafik publikasi Verified dibanding target · '+stamp+' (WIB).')+
-  '<div class="mh-target-chart-key"><span><i class="ig"></i>Instagram</span><span><i class="tt"></i>TikTok</span><small>Bar menunjukkan persentase target tercapai (maks. 100%)</small></div>'+
+  heading('Capaian Target Bulanan','Peringkat otomatis dari capaian tertinggi, termasuk di atas 100% · '+from+' s.d. '+to+' (WIB).')+
+  '<div class="mh-target-chart-key"><span><i class="ig"></i>Instagram</span>'+
+   '<span><i class="tt"></i>TikTok</span>'+
+   '<small>Peringkat berdasarkan jumlah post Verified / target. Bar maksimal 100%, kelebihan output tetap terlihat.</small></div>'+
   '<div class="mh-analytics-target-list">'+
-  (sorted.length?sorted.map(row=>{
-   const name=row.school?.name||'Institusi';
-   const pic=row.coordinator?' · PIC: '+row.coordinator:'';
-   return '<div class="mh-analytics-target-row"><div class="mh-target-location"><strong>'+text(name)+'</strong>'+
+  (ranked.length?ranked.map(row=>{
+   const name=row.school?.name||'Institusi',pic=row.coordinator?' · PIC: '+row.coordinator:'';
+   const completion=row.rawCompletion===null?'N/A':(Number.isInteger(row.rawCompletion)?
+    String(row.rawCompletion):row.rawCompletion.toFixed(1))+'%';
+   return '<div class="mh-analytics-target-row"><div class="mh-target-location">'+
+    '<strong><span class="mh-target-rank">'+row.rank+'</span> '+text(name)+'</strong>'+
     '<small>'+text((row.school?.regional||'')+pic)+'</small>'+
-    '<span class="mh-target-score">'+(row.eligible?row.score+'%':'N/A')+'</span></div>'+
+    '<span class="mh-target-score">'+completion+(row.rawCompletion>100?' · Melampaui target':'')+'</span></div>'+
     '<div class="mh-target-channel-pair">'+
-    oneBar(row.ig,row.quotaIG,'Instagram','#009b4c')+
-    oneBar(row.tt,row.quotaTT,'TikTok','#3f6276')+
+     oneBar(row.ig,row.quotaIG,'Instagram','#009b4c')+
+     oneBar(row.tt,row.quotaTT,'TikTok','#3f6276')+
     '</div></div>';
   }).join(''):'<p class="mh-metric-empty">Belum ada capaian pada cakupan dan periode ini.</p>')+
   '</div></section>';
 }
 function analytics(){
- const list=scores(),eligible=list.filter(r=>r.eligible);
+ const invalid=monthlyRangeError(),list=invalid?[]:monthlyScores(),eligible=list.filter(r=>r.eligible);
  // Chart and table use ONLY institutional scope (ARF / school). No per-content
  // dropdown, creator or platform filter affects the average graph.
  const posts=M.publications.filter(p=>{
@@ -628,7 +632,7 @@ function analytics(){
  const graphTitle=selectedContent?'Grafik Metrik: '+selectedContent.title:'Grafik Rata-Rata Metrik Konten Published';
  return heading('Performance Analytics','Visualisasi capaian target dan rata-rata metrik publikasi, berdasarkan cakupan ARF atau sekolah.',button('Export XLSX','export-xlsx')+button('Export PDF','export-pdf'))+
   '<div class="mh-stat-grid">'+kpi('Rata-rata sekolah',eligible.length?Math.round(eligible.reduce((n,r)=>n+r.score,0)/eligible.length)+'%':'N/A','Target publikasi terverifikasi')+
-  kpi('Compliance Rate',eligible.length?Math.round(eligible.filter(r=>r.score===100).length/eligible.length*100)+'%':'N/A','Sekolah mencapai target')+
+  kpi('Compliance Rate',eligible.length?Math.round(eligible.filter(r=>r.score===100).length/eligible.length*100)+'%':'N/A','Capaian mencapai 100%')+
   kpi('IG Verified',list.reduce((n,r)=>n+r.ig,0),'Target Instagram')+kpi('TikTok Verified',list.reduce((n,r)=>n+r.tt,0),'Target TikTok')+'</div>'+
   '<section class="mh-card" id="mh-analytics-metric-graph">'+heading(graphTitle,
    selectedContent?'Metrik Instagram dan/atau TikTok untuk konten yang dipilih dari tabel di bawah.':
@@ -650,9 +654,8 @@ function analytics(){
     ['views','likes','comments','shares'].map(k=>'<td>'+text(m?.[k]??'—')+'</td>').join('')+
     '<td><div class="mh-metric-row-actions">'+button(m?'Tambah Pengamatan':'Isi Metriks','metric-edit','data-id="'+text(p.id)+'"')+'</div></td></tr>';
   }).join('')+(!posts.length?'<tr><td colspan="8">Belum ada konten Published pada cakupan ini.</td></tr>':'')+'</tbody></table></div></section>'+
-  '<div class="mh-analytics-target-grid">'+
-  analyticsTargetChart(list,'week')+analyticsTargetChart(monthlyScores(),'month')+
-  '</div>';
+  (invalid?'<p class="mh-alert" role="alert">'+text(invalid)+'</p>':
+    '<div class="mh-analytics-target-grid mh-analytics-month-only">'+analyticsTargetChart(list)+'</div>');
 }
 
 function administration(){
