@@ -280,20 +280,73 @@ function contentProgressDonut(){
   '<div class="mh-progress-legend">'+rows.map((row,i)=>'<div class="mh-progress-legend-row"><span class="mh-progress-key" style="background:'+palette[i]+'"></span><span>'+text(row.status)+'</span><strong>'+row.count+'</strong></div>').join('')+
   '</div></div></section>';
 }
+function dashboardReviewQueue(){
+ const invalid=monthlyRangeError();
+ if(invalid)return '<section class="mh-card"><h3>Antrean Review & Verifikasi Koordinator</h3><p class="mh-alert">'+text(invalid)+'</p></section>';
+ const {from,to}=reportingBounds();
+ const data=mediaReviewerQueue({members:M.members,people:M.people,
+  assignments:M.reviewAssignments,contents:M.contents,publications:M.publications,
+  reviews:M.reviews,from,to,scope:central()?M.scope:'SCHOOL',
+  schoolId:central()?M.school:userSchool()});
+ const pendingReview=data.coordinators.reduce((n,r)=>n+r.pendingReview,0)+data.unassignedReview;
+ const pendingVerification=data.coordinators.reduce((n,r)=>n+r.pendingVerification,0)+data.unassignedVerification;
+ const top=data.higher.length?
+  data.higher.map(r=>'<div class="mh-reviewer-activity"><strong>'+text(r.name)+'</strong>'+
+   '<small>'+text(mediaRoleLabel(r.role)||r.role)+'</small>'+
+   '<span>Review '+r.reviewed+' · Verifikasi '+r.verified+'</span></div>').join(''):
+  '<p class="mh-note">Belum ada review atau verifikasi yang dilakukan ARF Manager atau role di atas koordinator pada periode ini.</p>';
+ const rows=data.coordinators.map(r=>
+  '<div class="mh-reviewer-row"><div class="mh-reviewer-name"><strong>'+text(r.name)+'</strong>'+
+  '<small>'+r.schools+' sekolah dalam penugasan</small></div>'+
+  '<div><b>'+r.pendingReview+'</b><small>Belum review</small></div>'+
+  '<div><b>'+r.pendingVerification+'</b><small>Belum verifikasi</small></div>'+
+  '<div class="mh-reviewer-total">'+r.total+' antrean</div></div>').join('');
+ return '<section class="mh-card mh-reviewer-queue">'+heading('Antrean Review & Verifikasi Koordinator',
+  'Jumlah konten dan publikasi yang belum ditangani berdasarkan penugasan sekolah, '+from+' s.d. '+to+' (WIB).')+
+  '<div class="mh-reviewer-kpis">'+
+   kpi('Konten belum direview',pendingReview,'Periode pelaporan')+
+   kpi('Publikasi belum diverifikasi',pendingVerification,'Periode pelaporan')+
+  '</div>'+
+  '<div class="mh-reviewer-list">'+
+   (rows||'<p class="mh-note">Belum ada Koordinator Media Sosial ARF aktif.</p>')+
+  '</div>'+
+  ((data.unassignedReview+data.unassignedVerification)?
+   '<p class="mh-note"><b>Perlu penanganan ARF Manager:</b> '+data.unassignedReview+
+   ' konten menunggu review dan '+data.unassignedVerification+
+   ' publikasi menunggu verifikasi (sekolah belum ditugaskan atau cakupan ARF).</p>':'')+
+  '<details class="mh-higher-review"><summary>Review & Verifikasi oleh ARF Manager / role supervisi lainnya</summary>'+
+   top+'</details></section>';
+}
 function dashboard(){
- const weekly=scores(),pending=weekly.reduce((n,r)=>n+r.pending,0);
- const actionQueue='<section class="mh-card">'+heading('Action Queue','Publikasi menunggu verifikasi dan konten menunggu review.')+
+ const {from,to}=reportingBounds();
+ const invalid=monthlyRangeError();
+ const pending=invalid?[]:M.publications.filter(p=>{
+  const c=M.contents.find(item=>item.id===p.content_id);
+  if(!c||c.archived_at||p.verification_status!=='pending')return false;
+  if(central()&&M.scope==='ARF'&&c.scope!=='ARF')return false;
+  if(central()&&M.scope==='SCHOOL'&&c.scope!=='SCHOOL')return false;
+  if(M.school&&c.school_id!==M.school)return false;
+  const stamp=p.actual_at||p.submitted_at||p.created_at;
+  const day=stamp?mediaPeriodFor(stamp).slice(0,10):'';
+  return day>=from&&day<=to;
+ });
+ const actionQueue='<section class="mh-card">'+heading('Action Queue',
+  'Tindak lanjut berdasarkan '+from+' sampai '+to+' (WIB).')+
   '<div class="mh-queue">'+
-  kpi('Pending Verification',filteredPublications().filter(p=>p.verification_status==='pending').length,'Perlu verifikasi Koordinator ARF')+
-  kpi('Menunggu review',eligibleContents().filter(c=>c.status==='In Review').length,'Berdasarkan role pembuat konten')+
-  kpi('Unit belum memenuhi target minggu ini',weekly.filter(x=>x.score!==100).length,'Pending '+pending)+'</div></section>';
- const weeklySection='<section class="mh-card">'+heading('Capaian Target Mingguan'+(central()&&M.scope==='ARF'?' ARF':''),
-  'Minggu mulai '+M.week+' · hanya Verified yang dihitung.')+
-  performanceSummary(weekly,'Minggu '+M.week)+scoreTable(weekly)+'</section>';
- return heading('Pemantauan Publikasi Mingguan & Bulanan',
-  'Capaian ARF dan sekolah dihitung dari publikasi Instagram/TikTok yang telah diverifikasi.',button('Tambah Konten','content-new'))+
+  kpi('Pending Verification',pending.length,'Perlu verifikasi dari penanggung jawab sekolah')+
+  kpi('Menunggu review',M.contents.filter(c=>c.status==='In Review'&&!c.archived_at&&
+   (!central()||M.scope==='ALL'||c.scope===M.scope)&&(!M.school||c.school_id===M.school)&&
+   !!(c.planned_at||c.created_at)&&
+   mediaPeriodFor(c.planned_at||c.created_at).slice(0,10)>=from&&
+   mediaPeriodFor(c.planned_at||c.created_at).slice(0,10)<=to).length,
+   'Konten menunggu keputusan reviewer')+
+  kpi('Periode pelaporan',invalid?'Perlu perbaikan':M.monthlyMode==='month'?'Bulan penuh':'Rentang tanggal',
+    invalid||'Publikasi Verified dihitung menurut periode')+'</div></section>';
+ return heading('Pemantauan Publikasi Bulanan',
+  'Capaian berdasarkan publikasi Verified; antrean review dan verifikasi mengikuti penugasan sekolah.',
+  button('Tambah Konten','content-new'))+
   '<div class="mh-dashboard-grid mh-dashboard-top">'+contentProgressDonut()+actionQueue+'</div>'+
-  '<div class="mh-dashboard-grid mh-dashboard-periods">'+weeklySection+monthlyPerformanceSection()+'</div>';
+  '<div class="mh-dashboard-grid mh-dashboard-periods">'+dashboardReviewQueue()+monthlyPerformanceSection()+'</div>';
 }
 
 /**
