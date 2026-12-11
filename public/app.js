@@ -5,6 +5,7 @@ import {buildGanttExportData,downloadGanttPDF,downloadGanttXLSX} from './gantt-e
 import {buildGridExportData,downloadGridXLSX,downloadGridPDF} from './grid-export.js';
 import {mentionCandidates,insertMention,mentionedUserIds,formattedCommentBody} from './discussion.js';
 import {store,isConnected} from './store.js';
+import {createLiveSync} from './live-sync.js';
 
 const root=document.getElementById('app');
 const icons={
@@ -579,7 +580,7 @@ function drawModal(){const el=$('#modal-root');if(!el)return;if(!S.modal){el.inn
  el.innerHTML=`<div class="modal-shade" data-action="close-if-shade"><div class="modal ${['task','archivedTask'].includes(S.modal)?'task-modal':''}" role="dialog" aria-modal="true" aria-label="${safe(def.title)}"><div class="modal-head"><h2>${safe(def.title)}</h2><button class="icon-btn" data-action="close-modal" aria-label="Close">${ic('x')}</button></div><div class="modal-body">${def.content}</div><div class="modal-actions">${buttons}</div></div></div>`;
 }
 function openModal(type,task=null){S.modal=type;S.modalTask=task;S.attachmentEditing=type==='task'&&(!task?.id||!(task.attachment_urls??(task.attachment_url?[task.attachment_url]:[])).length);S.taskTab='work';S.chatOpen=false;S.checklistItems=[];S.draftChecklist=[];S.checklistLoading=!!task?.id;S.taskComments=[];S.commentDraft='';S.commentCaret=0;S.commentLoading=!!task?.id;drawModal();if(['task','archivedTask'].includes(type)&&task?.id){void loadTaskComments(task.id);void loadTaskChecklist(task.id);}setTimeout(()=>$('#modal-root input[name=title]')?.focus(),0)}
-function closeModal(){S.modal=null;S.modalTask=null;drawModal()}
+function closeModal(){S.modal=null;S.modalTask=null;drawModal();if(plannerLiveSync.getStatus().pending)plannerLiveSync.queueRefresh();}
 async function loadRoleAccess(){if(!isConnected||!S.workspaceId){S.roleAccess=[];return;}
  try{S.roleAccess=await store.rest('workspace_role_access','GET','?select=*&workspace_id=eq.'+encodeURIComponent(S.workspaceId)+'&limit=30');}
  catch(error){S.roleAccess=[];console.warn('Role access settings:',error?.message);}
@@ -593,9 +594,12 @@ async function reloadWorkspaces(id=null){S.workspaces=await store.listWorkspaces
  }catch(error){console.warn('Media module access check:',error.message);}}
  if(S.mediaMembership&&new URLSearchParams(window.location.search).get('next')==='media-hub'){
   window.location.replace('/media-hub.html');return;
- }const chosen=id||S.workspaceId;S.workspaceId=S.workspaces.some(w=>w.id===chosen)?chosen:(S.workspaces[0]?.id||null);if(S.workspaceId){Object.assign(S,await store.loadWorkspace(S.workspaceId));}else{S.members=[];S.people=[];S.projects=[];S.archivedProjects=[];S.archivedTasks=[];S.dueDateRequests=[];S.categories=[];S.tasks=[];S.viewPreferences=null;S.managementPositions=[];}S.pcAccess=false;if(isConnected&&S.workspaceId&&store.user){try{const g=await store.rest('pc_access','GET','?select=enabled&workspace_id=eq.'+encodeURIComponent(S.workspaceId)+'&user_id=eq.'+encodeURIComponent(store.user.id)+'&enabled=eq.true&limit=1');S.pcAccess=!!g.length;}catch(error){console.warn('Petty Cash access check:',error.message);}}S.filter={status:'',priority:'',category:'',assignee:'',assigned_by:'',project:'',projectIds:null};S.projectFilterOpen=false;S.viewFilters={};S.collapsedProjects={Grid:[],Gantt:[]};S.dashboardTeam='';S.dashboardUser='';S.categoryToEdit=null;S.dashboardProject='';S.ganttTeam='';S.ganttUser=store.user?.id||'';S.search='';S.noticeItems=[];await loadRoleAccess();if(!menuAllowed(S.view))S.view='Dashboard';render();void refreshNotices();}
+ }const chosen=id||S.workspaceId;S.workspaceId=S.workspaces.some(w=>w.id===chosen)?chosen:(S.workspaces[0]?.id||null);if(S.workspaceId){Object.assign(S,await store.loadWorkspace(S.workspaceId));}else{S.members=[];S.people=[];S.projects=[];S.archivedProjects=[];S.archivedTasks=[];S.dueDateRequests=[];S.categories=[];S.tasks=[];S.viewPreferences=null;S.managementPositions=[];}S.pcAccess=false;if(isConnected&&S.workspaceId&&store.user){try{const g=await store.rest('pc_access','GET','?select=enabled&workspace_id=eq.'+encodeURIComponent(S.workspaceId)+'&user_id=eq.'+encodeURIComponent(store.user.id)+'&enabled=eq.true&limit=1');S.pcAccess=!!g.length;}catch(error){console.warn('Petty Cash access check:',error.message);}}S.filter={status:'',priority:'',category:'',assignee:'',assigned_by:'',project:'',projectIds:null};S.projectFilterOpen=false;S.viewFilters={};S.collapsedProjects={Grid:[],Gantt:[]};S.dashboardTeam='';S.dashboardUser='';S.categoryToEdit=null;S.dashboardProject='';S.ganttTeam='';S.ganttUser=store.user?.id||'';S.search='';S.noticeItems=[];await loadRoleAccess();if(!menuAllowed(S.view))S.view='Dashboard';render();void refreshNotices();plannerLiveSync.scopeChanged();}
 async function busy(fn){if(S.busy)return;S.busy=true;try{await fn()}catch(e){console.error(e);toast(e.message||'Something went wrong','error')}finally{S.busy=false}}
-async function start(){try{await store.initialize();S.isReady=true;if(isConnected&&!store.user){render();return;}await reloadWorkspaces();}catch(e){console.error(e);S.isReady=true;toast(e.message||'Initialization failed','error');render()}}
+async function start(){try{await store.initialize();S.isReady=true;
+ if(isConnected&&!store.user){render();plannerLiveSync.start();return;}
+ await reloadWorkspaces();plannerLiveSync.start();
+ }catch(e){console.error(e);S.isReady=true;toast(e.message||'Initialization failed','error');render();plannerLiveSync.start();}}
 function calShift(dir){const d=new Date(S.calendarMonth);if(S.calView==='Year')d.setFullYear(d.getFullYear()+dir);else if(S.calView==='Week')d.setDate(d.getDate()+7*dir);else {d.setDate(1);d.setMonth(d.getMonth()+dir)};return d;}
 async function act(action,node){if(S.busy)return;switch(action){
  case 'nav':if(!menuAllowed(node.dataset.view)){toast('Akses menu dibatasi oleh Super Admin.','error');break;}S.view=node.dataset.view;S.projectFilterOpen=false;S.notifications=false;render();window.scrollTo({top:0,behavior:'instant'});break;
@@ -1179,6 +1183,39 @@ document.addEventListener('dragover',e=>{const col=e.target.closest('[data-drop-
 document.addEventListener('dragleave',e=>{const col=e.target.closest('[data-drop-status]');if(col&&!col.contains(e.relatedTarget))col.classList.remove('drag-over');});
 document.addEventListener('drop',async e=>{const col=e.target.closest('[data-drop-status]');if(!col||!canEdit())return;e.preventDefault();col.classList.remove('drag-over');const id=dragId||e.dataTransfer.getData('text/plain');dragId=null;const t=S.tasks.find(t=>t.id===id);if(!t||!canEditTask(t)||t.status===col.dataset.dropStatus)return;await busy(async()=>{const requested=col.dataset.dropStatus==='Completed'&&!canApprove();const saved=await store.saveTask({...t,status:requested?'In Progress':col.dataset.dropStatus});if(requested)await store.requestCompletion(saved);await refreshWorkspace();toast(requested?'Completion requested for Manager approval':'Task moved to '+col.dataset.dropStatus);});});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target?.id==='checklistInput'){e.preventDefault();$('#checklist-section [data-action="add-checklist"]')?.click();return;}if(e.key==='Escape'&&S.modal)closeModal();else if(e.key==='Escape'&&S.projectFilterOpen){S.projectFilterOpen=false;const panel=document.querySelector('.project-filter-panel');if(panel)panel.hidden=true;const button=document.querySelector('[data-action="toggle-project-filter"]');button?.setAttribute('aria-expanded','false');button?.focus();}});
+// Live changes from other members are applied without a full-page reload.
+// Do not replace an open task modal, typed search/filter or an unsaved form.
+const plannerLiveSync=createLiveSync({
+ store,module:'planner',workspaceId:()=>S.workspaceId,
+ blocked:()=>S.busy||!!S.modal||
+  !!document.querySelector('#view-content form[data-live-dirty="true"]')||
+  !!document.activeElement?.closest?.('#view-content input, #view-content textarea, #view-content select'),
+ refresh:async()=>{
+  const id=S.workspaceId;if(!id||!store.user)return;
+  const [data,workspaces,profile]=await Promise.all([
+   store.loadWorkspace(id),store.listWorkspaces(),store.getProfile()]);
+  if(S.workspaceId!==id)return;
+  if(!data.members.some(m=>m.user_id===store.user.id)){
+   await reloadWorkspaces();return;
+  }
+  const pageY=window.scrollY,mainY=document.querySelector('.workspace-main')?.scrollTop||0;
+  Object.assign(S,data);S.workspaces=workspaces;S.profile=profile;
+  await loadRoleAccess();
+  if(!menuAllowed(S.view))S.view='Dashboard';
+  render();
+  window.scrollTo(0,pageY);
+  const main=document.querySelector('.workspace-main');if(main)main.scrollTop=mainY;
+  void refreshNotices();
+ }
+});
+document.addEventListener('input',e=>{
+ const form=e.target.closest?.('#view-content form');
+ if(form)form.dataset.liveDirty='true';
+});
+document.addEventListener('change',e=>{
+ const form=e.target.closest?.('#view-content form');
+ if(form)form.dataset.liveDirty='true';
+});
 if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
 if(typeof window.setInterval==='function')window.setInterval(()=>{if(S.workspaceId&&store.user&&document.visibilityState==='visible'&&!S.busy)void refreshNotices();},25000);
 start();
