@@ -1,4 +1,5 @@
 import {store,isConnected} from './store.js';
+import {createLiveSync} from './live-sync.js';
 import {safe} from './core.js';
 import {ledger,denominations,localDay,lastSaturday,physicalAmount,missingSaturdays,partitionMembers,financeSummary,financeColumnWeights,cashExpenseTrend,cashOpnamePrintReconciliation,monitoringPrintLedger,MONITORING_PRINT_COLUMNS} from './petty-cash-utils.js';
 import {moduleChoices} from './module-navigation.js';
@@ -41,7 +42,7 @@ const titles={expense:'Tambah Penggunaan Dana',refund:'Tambah Pengembalian Dana'
 let forms={},activeModal='',previousFocus=null;
 const form=(id,fields,button)=>{forms[id]={title:titles[id]||button,html:inlineForm(id,fields,button)};return '<button type="button" data-modal="'+e(id)+'">+ '+e(titles[id]||button)+'</button>';};
 function showForm(id){const f=forms[id];if(!f)return;const dialog=document.getElementById('pc-dialog');if(!dialog)return;previousFocus=document.activeElement;activeModal=id;dialog.innerHTML='<div class="pc-modal-head"><h2 id="pc-dialog-title">'+e(f.title)+'</h2><button type="button" data-close-modal aria-label="Tutup">×</button></div><div class="pc-modal-body">'+f.html+'</div>';if(!dialog.open)dialog.showModal();}
-function closeForm(){const d=document.getElementById('pc-dialog');if(d?.open)d.close();activeModal='';previousFocus?.focus?.();}
+function closeForm(){const d=document.getElementById('pc-dialog');if(d?.open)d.close();activeModal='';previousFocus?.focus?.();if(pettyLiveSync.getStatus().pending)pettyLiveSync.queueRefresh();}
 const panel=(title,content)=>'<section class="panel"><h2>'+title+'</h2>'+content+'</section>';
 const table=(headers,rows)=>{
  const finance=financeViews.includes(M.view),weights=financeColumnWeights(headers),total=weights.reduce((s,n)=>s+n,0);
@@ -486,7 +487,7 @@ root.addEventListener('submit',ev=>{ev.preventDefault();const f=Object.fromEntri
  });});
 root.addEventListener('input',ev=>{if(ev.target.closest('#count')){const f=Object.fromEntries(new FormData(ev.target.closest('form')));try{document.getElementById('physical').textContent=rp(physicalAmount(Object.fromEntries(denominations.map(x=>[x[0],amount(f['d_'+x[0]])])))+amount(f.damaged_cash));}catch{document.getElementById('physical').textContent='—';}}});
 root.addEventListener('change',ev=>{if(ev.target.id==='demo-actor'&&DEMO){M.demoActor=ev.target.value;render();return;}if(ev.target.id==='pc-module-switch'&&ev.target.value){window.location.assign(ev.target.value);return;}
- if(ev.target.id==='workspace'){const w=ev.target.value;run(async()=>{M.ws=w;M.view='Dashboard';await load();});}if(ev.target.id==='from'||ev.target.id==='to'){M[ev.target.id]=ev.target.value;render();}});
+ if(ev.target.id==='workspace'){const w=ev.target.value;run(async()=>{M.ws=w;M.view='Dashboard';await load();pettyLiveSync.scopeChanged();});}if(ev.target.id==='from'||ev.target.id==='to'){M[ev.target.id]=ev.target.value;render();}});
 function csvCell(v){let s=String(v??'');if(/^[=+@\-\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';}
 root.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b||M.busy)return;
  if(b.dataset.editEntry){openEdit(b.dataset.editEntry);return;}
@@ -541,4 +542,40 @@ root.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b||M.
  if(b.id==='print'&&M.view==='Rekapitulasi')window.print();
  if(b.id==='export'){const l=ledger(M.account.opening_balance,M.entries);const lines=[['Tanggal','Uraian','Debit','Kredit','Saldo','Keterangan','Bukti','Nama Link','Link Bukti','Status'],...filtered(l).map(x=>[x.tx_date,x.description,x.kind==='refund'?x.amount:0,x.kind==='expense'?x.amount:0,x.balance,x.notes,x.reference,x.evidence_name||'',x.evidence_url||'',x.status])];const url=URL.createObjectURL(new Blob(['\uFEFF'+lines.map(r=>r.map(csvCell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='rekapitulasi-petty-cash.csv';a.click();URL.revokeObjectURL(url);}
 });
-(async()=>{try{if(DEMO){loadDemo();render();return;}await store.initialize();if(isConnected&&store.user){M.workspaces=await store.listWorkspaces();const desired=new URLSearchParams(location.search).get('workspace');M.ws=M.workspaces.some(w=>w.id===desired)?desired:M.workspaces[0]?.id||'';await load();}}catch(err){M.error=err.message||'Gagal membuka modul';}render();})();
+// Shared realtime invalidation; all arithmetic and authority remain server-side.
+// A pending approval form or unsaved entry is never re-rendered out from under its user.
+const pettyLiveSync=createLiveSync({
+ store,module:'petty_cash',workspaceId:()=>M.ws,
+ blocked:()=>M.busy||!!document.querySelector('#pc-dialog[open]')||
+  !!document.querySelector('#pc-root form[data-live-dirty="true"]')||
+  !!document.activeElement?.closest?.('#pc-root form'),
+ refresh:async()=>{
+  const active=M.ws;if(!active||!M.access)return;
+  const windowY=window.scrollY;
+  const mainY=document.querySelector('.pc-layout main')?.scrollTop||0;
+  const contentY=document.querySelector('.pc-content-scroll')?.scrollTop||0;
+  await load();
+  if(M.ws!==active)return;
+  render();
+  window.scrollTo(0,windowY);
+  const main=document.querySelector('.pc-layout main');
+  if(main)main.scrollTop=mainY;
+  const content=document.querySelector('.pc-content-scroll');
+  if(content)content.scrollTop=contentY;
+ }
+});
+root.addEventListener('input',e=>{
+ const form=e.target.closest?.('form');
+ if(form)form.dataset.liveDirty='true';
+});
+root.addEventListener('change',e=>{
+ const form=e.target.closest?.('form');
+ if(form)form.dataset.liveDirty='true';
+});
+// Synchronize demo data between tabs in the same browser; real workspaces
+// use authenticated Realtime instead of localStorage.
+window.addEventListener('storage',e=>{
+ if(!DEMO||e.key!==DEMO_KEY||M.busy||document.querySelector('#pc-dialog[open]'))return;
+ loadDemo();render();
+});
+(async()=>{try{if(DEMO){loadDemo();render();return;}await store.initialize();if(isConnected&&store.user){M.workspaces=await store.listWorkspaces();const desired=new URLSearchParams(location.search).get('workspace');M.ws=M.workspaces.some(w=>w.id===desired)?desired:M.workspaces[0]?.id||'';await load();}}catch(err){M.error=err.message||'Gagal membuka modul';}render();pettyLiveSync.start();})();
