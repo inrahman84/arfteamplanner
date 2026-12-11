@@ -204,11 +204,11 @@ function filters(){
   options(availableUsers,M.userFilter,'Semua Pengguna','full_name')):'';
  const platform=M.view==='Performance Analytics'?'':select('Platform','filter_platform','<option value="">Instagram & TikTok</option>'+
   PLATFORM.map(p=>'<option '+(p===M.platform?'selected':'')+'>'+p+'</option>').join(''));
- const week=['Dashboard','Performance Analytics'].includes(M.view)
-  ?input('Minggu (Senin)','filter_week',M.week,'date'):'';
- const month=M.view==='Performance Analytics'
-  ?input('Bulan Capaian','filter_month',M.month,'month'):'';
- return '<div class="mh-filterbar">'+scopes+school+user+platform+week+month+'</div>';
+ const dates=M.view==='Performance Analytics'?
+  input('Bulan (1–akhir bulan)','analytics_month',M.month,'month')+
+  input('Mulai Tanggal','analytics_from',reportingBounds().from,'date')+
+  input('Sampai Tanggal','analytics_to',reportingBounds().to,'date'):'';
+ return '<div class="mh-filterbar">'+scopes+school+user+platform+dates+'</div>';
 }
 function view(){
  if(M.view==='Dashboard')return dashboard();
@@ -238,14 +238,15 @@ function monthlyPerformanceSection(){
  const invalid=monthlyRangeError();
  const rows=invalid?[]:monthlyScores();
  const periodLabel=isRange?'Rentang '+M.rangeFrom+' – '+M.rangeTo:'Bulan '+M.month;
+ const bounds=reportingBounds();
  const monthlyControls=M.view==='Dashboard'?
   '<div class="mh-monthly-period">'+
    select('Jenis Periode','monthly_mode',
-    '<option value="month" '+(!isRange?'selected':'')+'>Bulan</option>'+
+    '<option value="month" '+(!isRange?'selected':'')+'>Bulan penuh</option>'+
     '<option value="range" '+(isRange?'selected':'')+'>Rentang Tanggal</option>')+
-   (isRange?input('Dari Tanggal','monthly_from',M.rangeFrom,'date')+
-    input('Sampai Tanggal','monthly_to',M.rangeTo,'date'):
-    input('Pilih Bulan','monthly_month',M.month,'month'))+
+   (!isRange?input('Bulan Pelaporan','monthly_month',M.month,'month'):'')+
+   input('Dari Tanggal','monthly_from',bounds.from,'date',isRange?'':'readonly')+
+   input('Sampai Tanggal','monthly_to',bounds.to,'date',isRange?'':'readonly')+
    '</div>':'';
  const periodDesc=isRange
   ?'Publikasi Verified berdasarkan tanggal terbit WIB antara '+M.rangeFrom+' sampai '+M.rangeTo+' (inklusif).'
