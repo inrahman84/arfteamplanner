@@ -1239,17 +1239,39 @@ async function callProvision(payload){
  return response;
 }
 async function exportReport(format){
- const rows=scores(),headers=['Sekolah','Regional','Minggu WIB','IG Verified','IG Target','TikTok Verified','TikTok Target','Pending','Skor %'];
- const fields=rows.map(x=>[x.school.name,x.school.regional||'',M.week,x.ig,x.quotaIG,x.tt,x.quotaTT,x.pending,x.eligible?x.score:'N/A']);
+ const invalid=monthlyRangeError();
+ if(invalid)throw Error(invalid);
+ const rows=mediaRankMonthly(monthlyScores());
+ const {from,to}=reportingBounds(),period=from+' sampai '+to;
  if(format==='xlsx'){
-  const blob=new Blob([createMediaPerformanceXlsx(rows,M.week)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
-  download(blob,'arf-media-hub-'+M.week+'.xlsx'); }else{
-  const PDF=await loadJsPDF(),doc=new PDF({orientation:'landscape',unit:'mm',format:'a4'});let y=18;
-  doc.setFontSize(14);doc.text('ARF Media Hub — Weekly School Performance',12,y);y+=10;doc.setFontSize(9);
-  doc.text('Periode: '+M.week+' | Verified only | Instagram 2, TikTok 2 (default)',12,y);y+=10;
-  doc.setFillColor(230,239,232);doc.rect(11,y-5,274,8,'F');doc.text('School',13,y);doc.text('IG',131,y);doc.text('TT',155,y);doc.text('Pending',184,y);doc.text('Score',223,y);y+=8;
-  for(const x of rows){if(y>190){doc.addPage();y=19;}doc.text(x.school.name.slice(0,56),13,y);doc.text(x.ig+'/'+x.quotaIG,131,y);doc.text(x.tt+'/'+x.quotaTT,155,y);doc.text(String(x.pending),184,y);doc.text((x.eligible?x.score+'%':'N/A'),223,y);y+=7;}
-  doc.save('arf-media-hub-'+M.week+'.pdf');
+  const blob=new Blob([createMediaPerformanceXlsx(rows,period)],
+   {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  download(blob,'arf-media-hub-capaian-'+from+'_sd_'+to+'.xlsx');
+ }else{
+  const PDF=await loadJsPDF(),doc=new PDF({orientation:'landscape',unit:'mm',format:'a4'});
+  let y=18;
+  doc.setFontSize(14);
+  doc.text('ARF Media Hub - Capaian Target Bulanan',12,y);y+=10;
+  doc.setFontSize(9);
+  doc.text('Periode: '+period+' | Verified IG / TikTok | Peringkat capaian',12,y);y+=10;
+  const header=()=>{
+   doc.setFillColor(230,239,232);doc.rect(11,y-5,274,8,'F');
+   doc.text('#',13,y);doc.text('Cakupan / Sekolah',25,y);
+   doc.text('Instagram',148,y);doc.text('TikTok',181,y);
+   doc.text('Capaian',225,y);y+=8;
+  };
+  header();
+  for(const x of rows){
+   if(y>188){doc.addPage();y=19;header();}
+   const label=x.school.name+(x.coordinator?' - '+x.coordinator:'');
+   doc.text(String(x.rank),13,y);
+   doc.text(label.slice(0,67),25,y);
+   doc.text(x.ig+'/'+x.quotaIG,148,y);
+   doc.text(x.tt+'/'+x.quotaTT,181,y);
+   doc.text(x.rawCompletion===null?'N/A':x.rawCompletion.toFixed(1)+'%',225,y);
+   y+=7;
+  }
+  doc.save('arf-media-hub-capaian-'+from+'_sd_'+to+'.pdf');
  }
 }
 function download(blob,name){const href=URL.createObjectURL(blob),link=document.createElement('a');link.href=href;link.download=name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(href),1000);}
