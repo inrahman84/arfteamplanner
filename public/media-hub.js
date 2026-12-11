@@ -1,5 +1,6 @@
 
 import {store,isConnected} from './store.js';
+import {createLiveSync} from './live-sync.js';
 import {safe,validAttachment} from './core.js';
 import {createMediaPerformanceXlsx} from './media-export.js';
 import {loadJsPDF} from './pdf-report.js';
@@ -1313,7 +1314,7 @@ async function handleAction(action,element,reviewDraft=null){
   M.notificationOpen=false;await refresh();return;
  }
  if(action==='logout'){await store.logout();window.location.href='/';return;}
- if(action==='close-modal'){M.modal=null;M.editing=null;render();return;}
+ if(action==='close-modal'){M.modal=null;M.editing=null;render();if(mediaLiveSync.getStatus().pending)mediaLiveSync.queueRefresh();return;}
  if(action==='review-open'){
   const content=M.contents.find(c=>c.id===element.dataset.id);
   if(!content||content.archived_at||content.status!=='In Review')throw Error('Konten menunggu review tidak ditemukan.');
@@ -1570,7 +1571,30 @@ document.addEventListener('submit',e=>{
  }:null;
  busy(()=>handleSubmit(e.target,draft));
 });
-(async()=>{try{await store.initialize();await refresh();}catch(err){M.error=err.message||'Gagal membuka ARF Media Hub';render();}})();
+// Publish/approve/review changes from another user appear in the active
+// session via one RLS-limited revision channel. Preserve drafts and open cards.
+const mediaLiveSync=createLiveSync({
+ store,module:'media',workspaceId:()=>null,
+ blocked:()=>M.busy||!!M.modal||
+  !!document.querySelector('#media-root form[data-live-dirty="true"]')||
+  !!document.activeElement?.closest?.('#media-root form'),
+ refresh:async()=>{
+  if(!store.user||!M.member)return;
+  const y=window.scrollY,scroll=document.querySelector('.mh-main')?.scrollTop||0;
+  await refresh();
+  window.scrollTo(0,y);
+  const main=document.querySelector('.mh-main');if(main)main.scrollTop=scroll;
+ }
+});
+root.addEventListener('input',e=>{
+ const form=e.target.closest?.('form');
+ if(form)form.dataset.liveDirty='true';
+});
+root.addEventListener('change',e=>{
+ const form=e.target.closest?.('form');
+ if(form)form.dataset.liveDirty='true';
+});
+(async()=>{try{await store.initialize();await refresh();}catch(err){M.error=err.message||'Gagal membuka ARF Media Hub';render();}mediaLiveSync.start();})();
 // Keep the top-right inbox current without interrupting an open content form.
 setInterval(async()=>{
  if(!store.user||!M.member)return;
