@@ -78,7 +78,9 @@ test('Review & Feedback renders both queues as adaptive four-column card grids',
 
 test('Performance Analytics weekly and monthly summaries use progress charts, not institution tables',()=>{
  const analytics=ui.slice(ui.indexOf('function analytics(){'),ui.indexOf('function administration(){'));
- assert.ok(analytics.includes("analyticsTargetChart(list,'week')+analyticsTargetChart(monthlyScores(),'month')"));
+ assert.ok(analytics.includes("analyticsTargetChart(list)"));
+ assert.ok(!analytics.includes("analyticsTargetChart(list,'week')"));
+ assert.ok(analytics.includes('mh-analytics-month-only'));
  assert.ok(ui.includes('mh-target-track'));
  assert.ok(ui.includes('mh-target-fill'));
  assert.ok(!analytics.includes('scoreTable('));
