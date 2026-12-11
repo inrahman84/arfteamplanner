@@ -94,7 +94,7 @@ test('ARF PIC range rows credit assigned PIC only, not content creator',()=>{
 test('Dashboard monthly card offers month or from/to dates without replacing Analytics month filter',()=>{
  for(const token of [
   "select('Jenis Periode','monthly_mode'",
-  "input('Pilih Bulan','monthly_month'",
+  "input('Bulan Pelaporan','monthly_month'",
   "input('Dari Tanggal','monthly_from'",
   "input('Sampai Tanggal','monthly_to'",
   "if(n==='monthly_mode')",
