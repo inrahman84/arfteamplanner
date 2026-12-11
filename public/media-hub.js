@@ -5,7 +5,7 @@ import {createMediaPerformanceXlsx} from './media-export.js';
 import {loadJsPDF} from './pdf-report.js';
 import {moduleChoices} from './module-navigation.js';
 import {buildMediaRecap,saveMediaRecapPdf} from './media-recap-report.js';
-import {mediaWeekStart,mediaWeeklyScore,mediaMonthlyScore,mediaMonthMondays,mediaPeriodFor,mediaRoleLabel,mediaStatuses,mediaUsersForScope,mediaArfContributorScores,mediaContentStatusCounts,mediaPicsForScope,mediaBuildPublicationProofs,mediaMetricTimeline,mediaDateRangeScore,mediaAverageMetricTimeline,mediaSortRows} from './media-utils.js';
+import {mediaWeekStart,mediaWeeklyScore,mediaMonthlyScore,mediaMonthMondays,mediaPeriodFor,mediaRoleLabel,mediaStatuses,mediaUsersForScope,mediaArfContributorScores,mediaContentStatusCounts,mediaPicsForScope,mediaBuildPublicationProofs,mediaMetricTimeline,mediaDateRangeScore,mediaAverageMetricTimeline,mediaSortRows,mediaMonthBounds,mediaRankMonthly,mediaReviewerQueue} from './media-utils.js';
 
 const root=document.getElementById('media-root');
 const PLATFORM=['Instagram','TikTok'];
@@ -35,7 +35,7 @@ function notificationCenter(){
 
 const MENU=['Dashboard','Content Workspace','Content Calendar','Content Table','Published Content','Review & Feedback','Performance Analytics','Administration','User & Role Management','Archive'];
 const statusOptions=['Planned','In Production','In Review','Revision','Approved','Scheduled','Published'];
-const M={comments:[],notifications:[],notificationOpen:false,availableModules:['media'],reportSettings:null,view:'Dashboard',member:null,profile:null,schools:[],accounts:[],targets:[],categories:[],contents:[],publications:[],metrics:[],reviews:[],members:[],people:[],school:'',platform:'',week:mediaWeekStart(),month:mediaPeriodFor(new Date()).slice(0,7),monthlyMode:'month',rangeFrom:mediaPeriodFor(new Date()).slice(0,7)+'-01',rangeTo:mediaPeriodFor(new Date()).slice(0,10),scope:'ALL',userFilter:'',metricContentFilter:'',tableSort:{content:{key:'planned_at',direction:'desc'},published:{key:'actual_at',direction:'desc'}},modal:null,editing:null,busy:false,error:'',toast:'',mobileMenu:false};
+const M={comments:[],notifications:[],notificationOpen:false,availableModules:['media'],reportSettings:null,reviewAssignments:[],view:'Dashboard',member:null,profile:null,schools:[],accounts:[],targets:[],categories:[],contents:[],publications:[],metrics:[],reviews:[],members:[],people:[],school:'',platform:'',week:mediaWeekStart(),month:mediaPeriodFor(new Date()).slice(0,7),monthlyMode:'month',rangeFrom:mediaPeriodFor(new Date()).slice(0,7)+'-01',rangeTo:mediaPeriodFor(new Date()).slice(0,10),scope:'ALL',userFilter:'',metricContentFilter:'',tableSort:{content:{key:'planned_at',direction:'desc'},published:{key:'actual_at',direction:'desc'}},modal:null,editing:null,busy:false,error:'',toast:'',mobileMenu:false};
 const central=()=>['ARF_MANAGER','ARF_MEDIA_COORDINATOR'].includes(M.member?.role);
 const manager=()=>M.member?.role==='ARF_MANAGER';
 const userSchool=()=>M.member?.role==='SCHOOL_MEDIA_COORDINATOR'?M.member.school_id:null;
@@ -52,7 +52,13 @@ const latestMetrics=id=>M.metrics.filter(m=>m.publication_id===id)
   .sort((a,b)=>new Date(b.observed_at)-new Date(a.observed_at)||
     new Date(b.updated_at)-new Date(a.updated_at))[0]||null;
 const reviewFor=c=>c?.author_role==='ARF_MEDIA_COORDINATOR'?'ARF Manager':c?.author_role==='SCHOOL_MEDIA_COORDINATOR'?'Koordinator ARF':'ARF Manager';
-const canReview=c=>central()&&!(c?.created_by===store.user?.id&&c?.author_role!=='ARF_MANAGER')&&(c?.author_role!=='ARF_MEDIA_COORDINATOR'||manager());
+const assignedSchoolReviewer=schoolId=>!!schoolId&&M.reviewAssignments.some(a=>
+ a.school_id===schoolId&&a.coordinator_id===store.user?.id);
+const canApproveSchool=schoolId=>manager()||central()&&(!schoolId||assignedSchoolReviewer(schoolId));
+const canReview=c=>!!c&&central()&&canApproveSchool(c.school_id)&&
+ !(c.created_by===store.user?.id&&c.author_role!=='ARF_MANAGER')&&
+ (c.author_role!=='ARF_MEDIA_COORDINATOR'||manager());
+const canVerify=p=>central()&&canApproveSchool(p?.school_id)&&p?.submitted_by!==store.user?.id;
 const formatOptions=['Video Reels','Photo Feed Tunggal','Photo Feed Carousel'];
 const text=safe;
 const fmt=date=>date?new Intl.DateTimeFormat('id-ID',{timeZone:'Asia/Pontianak',day:'2-digit',month:'short',year:'numeric'}).format(new Date(date)):'—';
@@ -89,6 +95,9 @@ async function refresh(){
  M.people=M.people.filter(p=>!['admin','admin coba'].includes((p.full_name||'').trim().toLowerCase()));
  try{M.reportSettings=(await store.rest('media_report_settings','GET','?select=*&id=eq.1&limit=1'))[0]||null;}
  catch(error){M.reportSettings=null;console.warn('Report settings:',error?.message);}
+ try{M.reviewAssignments=central()?await store.rest('media_school_review_assignments','GET',
+  '?select=school_id,coordinator_id,updated_at&limit=500'):[];}
+ catch(error){M.reviewAssignments=[];console.warn('School reviewer assignments:',error?.message);}
  if(!central())M.people=[{id:store.user.id,full_name:M.profile?.full_name||'My Account'}];
  if(!central())M.school=M.member.school_id;
  else if(M.school&&!M.schools.some(s=>s.id===M.school))M.school='';
@@ -141,7 +150,8 @@ const arfContributorRows=(mode,period=mode==='week'?M.week:M.month)=>
 const scores=()=>central()&&M.scope==='ARF'?arfContributorRows('week')
  :targetSchools().map(s=>({...mediaWeeklyScore(s.id,M.week,targetPublications(),M.targets),school:s}))
   .sort((a,b)=>(a.score??-1)-(b.score??-1));
-const rangeSelected=()=>M.view==='Dashboard'&&M.monthlyMode==='range';
+const rangeSelected=()=>['Dashboard','Performance Analytics'].includes(M.view)&&M.monthlyMode==='range';
+const reportingBounds=()=>rangeSelected()?{from:M.rangeFrom,to:M.rangeTo}:mediaMonthBounds(M.month);
 const monthlyRangeError=()=>{
  if(!rangeSelected())return '';
  if(!M.rangeFrom||!M.rangeTo)return 'Pilih tanggal awal dan akhir.';
