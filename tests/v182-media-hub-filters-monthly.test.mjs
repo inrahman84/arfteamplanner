@@ -48,7 +48,7 @@ test('Scope and creator/PIC filter belongs to five requested views',()=>{
  for(const name of ['Content Workspace','Content Calendar','Content Table','Published Content','Performance Analytics'])
   assert.ok(ui.includes("'"+name+"'"),name);
  for(const term of ["filter_scope","filter_user","Cakupan:","Sekolah/Institusi",
-   'Capaian Target Bulanan','Capaian Target Mingguan',
+   'Capaian Target Bulanan','Antrean Review & Verifikasi Koordinator',
    'mediaMonthlyScore','monthlyScores','publishedRecords','contentMatches'])
   assert.ok(ui.includes(term),term);
  assert.ok(ui.includes("c.created_by!==M.userFilter&&c.assigned_to!==M.userFilter"));
