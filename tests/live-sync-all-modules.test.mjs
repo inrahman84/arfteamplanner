@@ -13,7 +13,7 @@ const UUID='458e0cd4-425a-4884-892f-d3697f9afdb9';
 const OTHER='b62b7be1-c2a8-4610-94f0-794f373ae3b3';
 function harness(module='planner'){
  const socketInstances=[],timeouts=new Map(),intervals=new Map();
- let id=0,workspace=UUID,blocked=false,refreshes=0;
+ let id=0,workspace=UUID,blocked=false,refreshes=0,refreshGate=null;
  const schedule=(callbacks,fn)=>{const ref=++id;callbacks.set(ref,fn);return ref;};
  class FakeSocket{
   constructor(url){this.url=url;this.readyState=0;this.frames=[];socketInstances.push(this);}
@@ -35,7 +35,9 @@ function harness(module='planner'){
   ensureToken:async()=>{},
   rest:async()=>[{revision:1}]};
  const sync=createLiveSync({store,module,workspaceId:()=>workspace,
-  blocked:()=>blocked,refresh:async()=>{refreshes++;},
+  blocked:()=>blocked,refresh:async()=>{
+   refreshes++;if(refreshGate)await refreshGate.promise;
+  },
   Socket:FakeSocket,doc,win,pollMs:60000,
   setTimeoutFn:fn=>schedule(timeouts,fn),clearTimeoutFn:key=>timeouts.delete(key),
   setIntervalFn:fn=>schedule(intervals,fn),clearIntervalFn:key=>intervals.delete(key)});
@@ -44,7 +46,12 @@ function harness(module='planner'){
  const tickInterval=async()=>{for(const fn of intervals.values())fn();await Promise.resolve();};
  const settle=async()=>{for(let i=0;i<6;i++)await Promise.resolve();};
  return {sync,store,doc,win,docEvents,windowEvents,socketInstances,tickTimeout,tickInterval,settle,
-  setBlocked:value=>blocked=value,setWorkspace:value=>workspace=value,refreshes:()=>refreshes};
+  setBlocked:value=>blocked=value,setWorkspace:value=>workspace=value,refreshes:()=>refreshes,
+  holdRefresh:()=>{
+   let release;const promise=new Promise(resolve=>release=resolve);
+   refreshGate={promise};return ()=>{refreshGate=null;release();};
+  }
+ };
 }
 
 test('Realtime invalidation uses one bounded revision row, never broadcasts finance, content or user data',()=>{
@@ -141,6 +148,48 @@ test('Fallback REST revision reconciliation works if socket is offline',async()=
  let n=1;h.store.rest=async()=>[{revision:++n}];
  await h.tickInterval();await h.settle();await h.tickTimeout();
  assert.ok(h.refreshes()>=2);
+ h.sync.stop();
+});
+
+test('Data changes arriving DURING a slow reload are applied immediately after it finishes',async()=>{
+ const h=harness('planner');h.sync.start();await h.settle();
+ const ws=h.socketInstances[0];ws.open();
+ const topic=ws.frames.find(frame=>frame.event==='phx_join').topic;
+ const release=h.holdRefresh();
+ ws.push('phx_reply',{status:'ok',response:{postgres_changes:[{id:21}]}},topic);
+ await h.settle();await h.tickTimeout();
+ assert.equal(h.refreshes(),1,'First authoritative refresh is still running');
+ ws.push('postgres_changes',{ids:[21],data:{record:{
+  module:'planner',workspace_id:UUID,revision:2
+ }}},topic);
+ await h.tickTimeout();assert.equal(h.refreshes(),1,'Do not run concurrent reloads');
+ release();await h.settle();await h.tickTimeout();await h.settle();
+ assert.equal(h.refreshes(),2,'Queued second change must not wait for fallback poll');
+ h.sync.stop();
+});
+
+test('Logout immediately closes authenticated socket and login uses new user credentials',async()=>{
+ const h=harness('media');h.sync.start();await h.settle();
+ const ws=h.socketInstances[0];ws.open();
+ const topic=ws.frames.find(frame=>frame.event==='phx_join').topic;
+ ws.push('phx_reply',{status:'ok',response:{postgres_changes:[{id:31}]}},topic);
+ await h.settle();await h.tickTimeout();
+ h.store.session.access_token='rotated-jwt';
+ h.windowEvents['arf:session-change']();
+ assert.equal(ws.frames.at(-1).event,'access_token');
+ assert.equal(ws.frames.at(-1).payload.access_token,'rotated-jwt');
+ h.store.user=null;h.store.session=null;
+ h.windowEvents['arf:session-change']();
+ assert.equal(ws.readyState,3,'Old authenticated socket closed after logout');
+ assert.equal(h.sync.getStatus().connected,false);
+ h.store.user={id:'new-user'};
+ h.store.session={access_token:'new-users-jwt',expires_at:Date.now()/1000+3600};
+ h.windowEvents['arf:session-change']();
+ await h.settle();
+ assert.equal(h.socketInstances.length,2);
+ const newWs=h.socketInstances[1];newWs.open();
+ const newJoin=newWs.frames.find(frame=>frame.event==='phx_join');
+ assert.equal(newJoin.payload.access_token,'new-users-jwt');
  h.sync.stop();
 });
 
