@@ -658,6 +658,34 @@ function analytics(){
     '<div class="mh-analytics-target-grid mh-analytics-month-only">'+analyticsTargetChart(list)+'</div>');
 }
 
+function reviewerAssignmentSection(){
+ const coordinators=M.members.filter(m=>m.role==='ARF_MEDIA_COORDINATOR'&&m.active!==false);
+ const activeSchools=[...M.schools.filter(s=>s.active)].sort((a,b)=>
+  (a.regional||'').localeCompare(b.regional||'','id')||a.name.localeCompare(b.name,'id'));
+ const owner=id=>M.reviewAssignments.find(a=>a.school_id===id)?.coordinator_id||'';
+ const assignedCount=M.reviewAssignments.length,unassigned=activeSchools.filter(s=>!owner(s.id)).length;
+ const list=coordinators.map(m=>{
+  const own=activeSchools.filter(s=>owner(s.id)===m.user_id);
+  if(!manager())return '<article class="mh-assignment-card"><h4>'+text(personBy(m.user_id))+'</h4>'+
+   '<p class="mh-note">'+own.length+' sekolah · '+text(own.map(s=>s.name).join(', ')||'Belum ditugaskan')+'</p></article>';
+  const schoolItems=activeSchools.map(s=>{
+   const assigned=owner(s.id),other=assigned&&assigned!==m.user_id?personBy(assigned):'';
+   return '<label class="mh-school-assignment-choice"><input type="checkbox" name="school_id" value="'+text(s.id)+'" '+
+    (assigned===m.user_id?'checked':'')+'><span><strong>'+text(s.name)+'</strong><small>'+
+    text(s.regional||'')+(other?' · Saat ini: '+text(other):'')+'</small></span></label>';
+  }).join('');
+  return '<form id="mh-review-assignment-'+text(m.user_id)+'" data-coordinator="'+text(m.user_id)+
+   '" class="mh-assignment-card mh-assignment-form"><div class="mh-assignment-card-head"><h4>'+
+   text(personBy(m.user_id))+'</h4><span>'+own.length+' sekolah ditugaskan</span></div>'+
+   '<div class="mh-assignment-list">'+schoolItems+'</div>'+
+   '<div class="mh-assignment-actions"><button class="mh-btn" type="submit">Simpan Penugasan Sekolah</button></div></form>';
+ }).join('');
+ return '<section class="mh-card mh-admin-wide">'+heading('Penugasan Review & Verifikasi Sekolah',
+  'ARF Manager menetapkan sekolah yang boleh direview dan diverifikasi oleh masing-masing Koordinator Media Sosial ARF.')+
+  '<p class="mh-note"><b>'+assignedCount+' sekolah ditugaskan · '+unassigned+' sekolah belum ditugaskan.</b> Satu sekolah memiliki satu koordinator penanggung jawab. Sekolah yang belum ditugaskan tetap dapat diproses oleh ARF Manager. Memindahkan centang sekolah ke koordinator lain memindahkan tanggung jawab review dan verifikasinya.</p>'+
+  '<div class="mh-assignment-grid">'+
+  (list||'<p class="mh-note">Belum ada Koordinator Media Sosial ARF aktif.</p>')+'</div></section>';
+}
 function administration(){
  if(!central())return '<p>Tidak memiliki akses Administration.</p>';
  const operations=(edit,remove,id,active)=>button('Edit',edit,'data-id="'+text(id)+'"')+
@@ -671,7 +699,8 @@ function administration(){
  '<div class="mh-table-wrap"><table class="mh-table"><thead><tr><th>Cakupan</th><th>Sekolah</th><th>Platform</th><th>Link Profil</th><th>Status</th><th>Aksi</th></tr></thead><tbody>'+
  M.accounts.map(x=>'<tr><td>'+text(x.scope)+'</td><td>'+text(x.scope==='ARF'?'—':schoolName(x.school_id))+'</td><td><b>'+text(x.platform)+'</b></td><td>'+textLink(x.profile_url,'Buka profil')+'</td><td>'+text(x.active?'Aktif':'Arsip')+'</td><td>'+operations('account-edit','account-toggle',x.id,x.active)+'</td></tr>').join('')+
  (!M.accounts.length?'<tr><td colspan="6">Belum ada akun platform.</td></tr>':'')+'</tbody></table></div></section>'+
- '<section class="mh-card">'+heading('Target Mingguan','Target global Instagram dan TikTok yang berlaku untuk seluruh sekolah.',manager()?button('+ Atur Target','target-new'):'')+
+ reviewerAssignmentSection()+
+  '<section class="mh-card">'+heading('Target Mingguan','Target global Instagram dan TikTok yang berlaku untuk seluruh sekolah.',manager()?button('+ Atur Target','target-new'):'')+
  '<p>Secara default masing-masing platform ditargetkan 2 publikasi terverifikasi per minggu. Perubahan dan penghapusan hanya oleh ARF Manager.</p>'+
  '<div class="mh-table-wrap"><table class="mh-table"><thead><tr><th>Platform</th><th>Target/minggu</th><th>Berlaku Sejak</th><th>Berlaku Sampai</th><th>Status</th><th>Aksi</th></tr></thead><tbody>'+
  M.targets.filter(t=>t.school_id===null).map(x=>'<tr><td><b>'+text(x.platform)+'</b></td><td>'+text(x.quota)+'</td><td>'+text(x.effective_from)+'</td><td>'+text(x.effective_until||'—')+'</td><td>'+text(x.active?'Aktif':'Arsip')+'</td><td>'+(manager()?operations('target-edit','target-toggle',x.id,x.active):'—')+'</td></tr>').join('')+
@@ -1011,6 +1040,17 @@ async function createOrUpdate(table,record,id){
  return store.rest(table,'POST','',record);
 }
 async function handleSubmit(form,draftComment=null){
+ if(form.id?.startsWith('mh-review-assignment-')){
+  if(!manager())throw Error('Hanya ARF Manager dapat mengatur penugasan review dan verifikasi.');
+  const coordinator=form.dataset.coordinator;
+  if(!M.members.some(m=>m.user_id===coordinator&&m.role==='ARF_MEDIA_COORDINATOR'&&m.active))
+   throw Error('Koordinator Media Sosial ARF tidak aktif atau tidak ditemukan.');
+  const selected=[...new Set(new FormData(form).getAll('school_id').map(String))];
+  await store.rpc('media_assign_coordinator_schools',{p_coordinator:coordinator,p_schools:selected});
+  M.toast='Penugasan sekolah untuk '+personBy(coordinator)+' berhasil disimpan.';
+  await refresh();return;
+ }
+
  if(form.id==='mh-recap-form'){
   const values=Object.fromEntries(new FormData(form));
   const data=buildMediaRecap({from:values.report_from,to:values.report_to,schools:M.schools,
