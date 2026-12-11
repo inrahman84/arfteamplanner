@@ -51,7 +51,14 @@ const accountLabel=a=>(a?.scope==='ARF'?'ARF':schoolName(a?.school_id))+' · '+(
 const latestMetrics=id=>M.metrics.filter(m=>m.publication_id===id)
   .sort((a,b)=>new Date(b.observed_at)-new Date(a.observed_at)||
     new Date(b.updated_at)-new Date(a.updated_at))[0]||null;
-const reviewFor=c=>c?.author_role==='ARF_MEDIA_COORDINATOR'?'ARF Manager':c?.author_role==='SCHOOL_MEDIA_COORDINATOR'?'Koordinator ARF':'ARF Manager';
+const reviewFor=c=>{
+ if(c?.author_role==='ARF_MEDIA_COORDINATOR')return 'ARF Manager';
+ if(c?.scope==='SCHOOL'){
+  const id=M.reviewAssignments.find(a=>a.school_id===c.school_id)?.coordinator_id;
+  return id?'Koordinator ARF · '+personBy(id):'ARF Manager (sekolah belum ditugaskan)';
+ }
+ return 'ARF Manager';
+};
 const assignedSchoolReviewer=schoolId=>!!schoolId&&M.reviewAssignments.some(a=>
  a.school_id===schoolId&&a.coordinator_id===store.user?.id);
 const canApproveSchool=schoolId=>manager()||central()&&(!schoolId||assignedSchoolReviewer(schoolId));
@@ -510,8 +517,10 @@ function publications(){
 }
 
 function review(){
- const pubs=filteredPublications().filter(p=>p.verification_status==='pending');
- const pending=eligibleContents().filter(c=>c.status==='In Review');
+ const pubs=filteredPublications().filter(p=>p.verification_status==='pending'&&
+  (!central()||manager()||canVerify(p)));
+ const pending=eligibleContents().filter(c=>c.status==='In Review'&&
+  (!central()||manager()||canReview(c)));
  const reviewCards=pending.map(c=>{
   const last=M.reviews.find(r=>r.content_id===c.id);
   const allowed=canReview(c);
@@ -537,8 +546,8 @@ function review(){
    '<div class="mh-review-card-evidence">'+textLink(p.public_url,'Buka Bukti Publikasi')+'</div>'+
    '<div class="mh-review-card-actions">'+
    (content?button('Buka Kartu','publication-preview','data-id="'+text(p.id)+'"'):'')+
-   (central()?button('Verifikasi','publication-verify','data-id="'+text(p.id)+'"')+
-    button('Tolak','publication-reject','data-id="'+text(p.id)+'"'):'<span class="mh-review-card-await">Menunggu pusat</span>')+
+   (canVerify(p)?button('Verifikasi','publication-verify','data-id="'+text(p.id)+'"')+
+    button('Tolak','publication-reject','data-id="'+text(p.id)+'"'):'<span class="mh-review-card-await">Menunggu koordinator yang ditugaskan</span>')+
    '</div></article>';
  }).join('');
  return heading('Review & Feedback','Periksa kartu konten dan bukti publikasi sebelum mengambil keputusan. Grid 4 kartu per baris pada layar desktop.')+
@@ -1404,7 +1413,9 @@ async function handleAction(action,element,reviewDraft=null){
   M.toast='Publikasi ditarik dengan catatan audit; skor mingguan diperbarui.';await refresh();return;
  }
  if(action==='publication-verify'||action==='publication-reject'){
-  if(!central())throw Error('Hanya pusat dapat memverifikasi.');
+  const publication=M.publications.find(p=>p.id===element.dataset.id);
+  if(!publication||!canVerify(publication))
+   throw Error('Verifikasi hanya untuk sekolah penugasan; publikasi sendiri tidak boleh diverifikasi.');
   const reason=action==='publication-reject'?prompt('Alasan penolakan (wajib):')||'':'';
   if(action==='publication-reject'&&reason.trim().length<3)throw Error('Alasan minimal 3 karakter.');
   await store.rpc('media_verify_publication',{p_publication:element.dataset.id,p_decision:action==='publication-verify'?'verified':'rejected',p_reason:reason});
@@ -1513,7 +1524,20 @@ document.addEventListener('change',e=>{
  if(n==='monthly_month'){M.month=e.target.value;render();}
  if(n==='monthly_from'){M.rangeFrom=e.target.value;render();}
  if(n==='monthly_to'){M.rangeTo=e.target.value;render();}
- if(n==='month'||n==='filter_month'){M.month=e.target.value;render();}
+ if(n==='month'||n==='filter_month'){M.month=e.target.value;M.monthlyMode='month';render();}
+ if(n==='analytics_month'){
+  M.month=e.target.value;M.monthlyMode='month';
+  const bounds=mediaMonthBounds(M.month);
+  M.rangeFrom=bounds.from;M.rangeTo=bounds.to;render();
+ }
+ if(n==='analytics_from'){
+  if(M.monthlyMode!=='range')M.rangeTo=mediaMonthBounds(M.month).to;
+  M.monthlyMode='range';M.rangeFrom=e.target.value;render();
+ }
+ if(n==='analytics_to'){
+  if(M.monthlyMode!=='range')M.rangeFrom=mediaMonthBounds(M.month).from;
+  M.monthlyMode='range';M.rangeTo=e.target.value;render();
+ }
  if(e.target.closest('.mh-form')&&['scope','status','school_id','assigned_to','planned_platforms','publish_platform','platform','content_id','role'].includes(n))syncModalFields(e.target.closest('.mh-form'));
 });
 document.addEventListener('submit',e=>{
