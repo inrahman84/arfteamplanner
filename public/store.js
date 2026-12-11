@@ -60,12 +60,43 @@ class DataStore{
   if(!response.ok)throw Error(body?.msg||body?.message||body?.error_description||body?.error||`HTTP ${response.status}`);
   return body;
  }
+ // Adopt refreshed credentials from another tab of the SAME logged-in user.
+ // Supabase rotates refresh tokens, so live connections in two tabs must not
+ // independently reuse a stale refresh token.
+ syncSessionFromStorage(){
+  if(!this.connected||!this.session||!this.user)return;
+  try{
+   const updated=JSON.parse(localStorage.getItem(SESSION_KEY)||'null');
+   if(updated?.access_token&&updated?.user?.id===this.user.id&&
+      (updated.expires_at||0)>=(this.session.expires_at||0))
+    this.session=updated;
+  }catch{}
+ }
  async refresh(){
+  if(!this.connected)throw Error('Sesi login berakhir. Silakan masuk kembali.');
+  this.syncSessionFromStorage();
   if(!this.session?.refresh_token)throw Error('Sesi login berakhir. Silakan masuk kembali.');
-  if(!this.busyRefresh){this.busyRefresh=this.raw('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:this.session.refresh_token})}).then(s=>{this.setSession(s);return s}).finally(()=>this.busyRefresh=null);}
+  if(!this.busyRefresh){
+   this.busyRefresh=(async()=>{
+    const update=async()=>{
+     this.syncSessionFromStorage();
+     if((this.session.expires_at||0)*1000>=Date.now()+60_000)return this.session;
+     const fresh=await this.raw('/auth/v1/token?grant_type=refresh_token',{
+      method:'POST',body:JSON.stringify({refresh_token:this.session.refresh_token})});
+     this.setSession(fresh);return fresh;
+    };
+    // Modern browsers coordinate concurrent tabs without a new dependency.
+    return typeof navigator!=='undefined'&&navigator.locks?.request
+     ?navigator.locks.request('arf-workflow-auth-refresh',update):update();
+   })().finally(()=>this.busyRefresh=null);
+  }
   return this.busyRefresh;
  }
- async ensureToken(){if(!this.session?.access_token)throw Error('Login dibutuhkan.');if((this.session.expires_at||0)*1000<Date.now()+60_000)await this.refresh();}
+ async ensureToken(){
+  this.syncSessionFromStorage();
+  if(!this.session?.access_token)throw Error('Login dibutuhkan.');
+  if((this.session.expires_at||0)*1000<Date.now()+60_000)await this.refresh();
+ }
  setSession(s){this.session={...s,expires_at:s.expires_at||Math.floor(Date.now()/1000)+s.expires_in};this.user=s.user||this.user;localStorage.setItem(SESSION_KEY,JSON.stringify(this.session));}
  async authFetch(path,options={}){await this.ensureToken();return this.raw(path,{...options,headers:{...(options.headers||{}),Authorization:'Bearer '+this.session.access_token}});}
  async login(email,password){const s=await this.raw('/auth/v1/token?grant_type=password',{method:'POST',body:JSON.stringify({email,password})});this.setSession(s);}
