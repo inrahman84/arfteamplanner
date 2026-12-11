@@ -196,7 +196,9 @@ export function createLiveSync({
    token=store.session.access_token;
    frame('access_token',{access_token:token});
   }
-  if(!socket)void connect();
+  // A token refresh may be occurring during connect(); do not open a
+  // duplicate socket while the original authenticated join is in flight.
+  if(!socket&&!scope)void connect();
  }
  function start(){
   if(!stopped)return;
