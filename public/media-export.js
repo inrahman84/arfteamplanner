@@ -1,16 +1,17 @@
-// Valid Office Open XML report for Media Hub school-week performance.
+// Valid Office Open XML report for Media Hub school-period performance.
 import {zipFiles,xmlCell} from './gantt-export.js';
 
-export function createMediaPerformanceXlsx(rows,week) {
- const headers=['Sekolah','Regional','Minggu WIB','IG Verified','IG Target','TikTok Verified','TikTok Target','Pending','Skor %'];
- const records=rows.map(x=>[
-  x.school.name,x.school.regional||'',week,x.ig,x.quotaIG,x.tt,x.quotaTT,x.pending,
-  x.eligible?x.score:'N/A'
+export function createMediaPerformanceXlsx(rows,period) {
+ const headers=['Peringkat','Cakupan / Institusi','Regional','Periode WIB','IG Verified','IG Target','TikTok Verified','TikTok Target','Pending','Capaian %'];
+ const records=rows.map((x,i)=>[
+  x.rank||i+1,x.school.name+(x.coordinator?' · '+x.coordinator:''),x.school.regional||'',period,
+  x.ig,x.quotaIG,x.tt,x.quotaTT,x.pending,
+  x.rawCompletion===null?'N/A':Number(x.rawCompletion.toFixed(1))
  ]);
  const xml='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
   '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'+
   '<sheetViews><sheetView showGridLines="0" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'+
-  '<cols>'+[42,24,18,16,14,18,16,14,14].map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('')+'</cols>'+
+  '<cols>'+[12,44,24,26,16,14,18,16,14,16].map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('')+'</cols>'+
   '<sheetData>'+[headers,...records].map((values,i)=>
    '<row r="'+(i+1)+'">'+values.map((v,j)=>xmlCell(v,String.fromCharCode(65+j)+(i+1),i===0?1:0)).join('')+'</row>'
   ).join('')+'</sheetData></worksheet>';
