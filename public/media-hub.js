@@ -6,7 +6,7 @@ import {createMediaPerformanceXlsx} from './media-export.js';
 import {loadJsPDF} from './pdf-report.js';
 import {moduleChoices} from './module-navigation.js';
 import {buildMediaRecap,saveMediaRecapPdf} from './media-recap-report.js';
-import {mediaWeekStart,mediaWeeklyScore,mediaMonthlyScore,mediaMonthMondays,mediaPeriodFor,mediaRoleLabel,mediaStatuses,mediaUsersForScope,mediaArfContributorScores,mediaContentStatusCounts,mediaPicsForScope,mediaBuildPublicationProofs,mediaMetricTimeline,mediaDateRangeScore,mediaAverageMetricTimeline,mediaSortRows,mediaMonthBounds,mediaRankMonthly,mediaReviewerQueue} from './media-utils.js';
+import {mediaWeekStart,mediaWeeklyScore,mediaMonthlyScore,mediaMonthMondays,mediaPeriodFor,mediaRoleLabel,mediaStatuses,mediaUsersForScope,mediaArfContributorScores,mediaContentStatusCounts,mediaPicsForScope,mediaBuildPublicationProofs,mediaMetricTimeline,mediaDateRangeScore,mediaAverageMetricTimeline,mediaSortRows,mediaMonthBounds,mediaRankMonthly,mediaReviewerQueue,mediaIsPendingReview,mediaReviewBlockingReason} from './media-utils.js';
 
 const root=document.getElementById('media-root');
 const PLATFORM=['Instagram','TikTok'];
@@ -63,7 +63,7 @@ const reviewFor=c=>{
 const assignedSchoolReviewer=schoolId=>!!schoolId&&M.reviewAssignments.some(a=>
  a.school_id===schoolId&&a.coordinator_id===store.user?.id);
 const canApproveSchool=schoolId=>manager()||central()&&(!schoolId||assignedSchoolReviewer(schoolId));
-const canReview=c=>!!c&&central()&&canApproveSchool(c.school_id)&&
+const canReview=c=>mediaIsPendingReview(c)&&central()&&canApproveSchool(c.school_id)&&
  !(c.created_by===store.user?.id&&c.author_role!=='ARF_MANAGER')&&
  (c.author_role!=='ARF_MEDIA_COORDINATOR'||manager());
 const canVerify=p=>central()&&canApproveSchool(p?.school_id)&&p?.submitted_by!==store.user?.id;
@@ -77,7 +77,7 @@ const options=(data,selected,empty='',name='name')=>(empty?'<option value="">'+t
 const input=(label,name,value='',type='text',extra='')=>'<label class="mh-field"><span>'+text(label)+'</span>'+(type==='password'?'<span class="mh-password-control"><input type="password" name="'+name+'" value="'+text(value||'')+'" '+extra+' /><button type="button" class="mh-password-toggle" data-mh-password-toggle aria-label="Tampilkan password" aria-pressed="false">Lihat</button></span>':'<input type="'+type+'" name="'+name+'" value="'+text(value||'')+'" '+extra+' />')+'</label>';
 const select=(label,name,children,extra='')=>'<label class="mh-field"><span>'+text(label)+'</span><select name="'+name+'" '+extra+'>'+children+'</select></label>';
 const fieldText=(label,name,value='',required=false)=>'<label class="mh-field"><span>'+text(label)+'</span><textarea name="'+name+'" rows="3" '+(required?'required':'')+'>'+text(value||'')+'</textarea></label>';
-function busy(action){if(M.busy)return;M.busy=true;render();Promise.resolve().then(action).catch(err=>{M.error=err.message||'Permintaan gagal.';console.error(err);render();}).finally(()=>{M.busy=false;render()});}
+function busy(action){if(M.busy)return;M.busy=true;M.error='';M.toast='';render();Promise.resolve().then(action).catch(err=>{M.error=err.message||'Permintaan gagal.';M.toast='';console.error(err);render();}).finally(()=>{M.busy=false;render()});}
 function notify(value){M.toast=value;M.error='';render();}
 async function refresh(){
  const id=store.user?.id;if(!id)throw Error('Silakan login menggunakan akun WorkFlow Planner.');
@@ -520,7 +520,7 @@ function publications(){
 function review(){
  const pubs=filteredPublications().filter(p=>p.verification_status==='pending'&&
   (!central()||manager()||canVerify(p)));
- const pending=eligibleContents().filter(c=>c.status==='In Review'&&
+ const pending=eligibleContents().filter(c=>mediaIsPendingReview(c)&&
   (!central()||manager()||canReview(c)));
  const reviewCards=pending.map(c=>{
   const last=M.reviews.find(r=>r.content_id===c.id);
@@ -1317,7 +1317,7 @@ async function handleAction(action,element,reviewDraft=null){
  if(action==='close-modal'){M.modal=null;M.editing=null;render();if(mediaLiveSync.getStatus().pending)mediaLiveSync.queueRefresh();return;}
  if(action==='review-open'){
   const content=M.contents.find(c=>c.id===element.dataset.id);
-  if(!content||content.archived_at||content.status!=='In Review')throw Error('Konten menunggu review tidak ditemukan.');
+  if(!mediaIsPendingReview(content)){await refresh();throw Error(mediaReviewBlockingReason(content));}
   return startModal('review-preview',content);
  }
  if(action==='publication-preview'){
@@ -1420,13 +1420,38 @@ async function handleAction(action,element,reviewDraft=null){
  }
  if(action==='content-approve'||action==='content-revision'){
   const content=M.contents.find(c=>c.id===element.dataset.id);
-  if(!content||!canReview(content))throw Error('Konten ini harus direview oleh '+reviewFor(content)+'.');
+  const localBlock=mediaReviewBlockingReason(content);
+  if(localBlock){await refresh();throw Error(localBlock);}
+  if(!canReview(content))throw Error('Konten ini harus direview oleh '+reviewFor(content)+'.');
+  // Check the latest server state before accepting the decision or saving
+  // comments. Another user may have already archived or approved the card.
+  const latest=(await store.rest('media_contents','GET',
+   '?select=id,title,school_id,scope,status,review_status,archived_at,created_by,author_role,version&id=eq.'+
+   escapeId(content.id)+'&limit=1'))[0];
+  const liveBlock=mediaReviewBlockingReason(latest);
+  if(liveBlock){
+   M.modal=null;M.editing=null;await refresh();
+   throw Error(liveBlock);
+  }
+  if(!canReview(latest)){
+   await refresh();
+   throw Error('Penugasan reviewer telah berubah. Konten harus direview oleh '+reviewFor(latest)+'.');
+  }
   // Reviewer comments and optional @PIC/@Pembuat mention are saved before
   // moving the content to Approved or opening the revision form.
   if(reviewDraft?.body?.trim())await saveComment(content.id,reviewDraft.body,reviewDraft.mentionId);
-  if(action==='content-revision')return startModal('revision',content);
-  await store.rpc('media_review_content',{p_content:content.id,p_decision:'approved',p_feedback:''});
-  M.modal=null;M.editing=null;M.toast='Approved. Konten otomatis masuk Scheduled.';await refresh();return;
+  if(action==='content-revision')return startModal('revision',latest);
+  try{
+   await store.rpc('media_review_content',{p_content:latest.id,p_decision:'approved',p_feedback:''});
+  }catch(error){
+   // The authoritative RPC remains the final guard for racing approvals.
+   if(/Only content In Review can be reviewed|not assigned to review/i.test(error?.message||'')){
+    M.modal=null;M.editing=null;await refresh();
+    throw Error('Status atau penugasan konten berubah saat persetujuan. Daftar review telah diperbarui; periksa status terbaru.');
+   }
+   throw error;
+  }
+  M.modal=null;M.editing=null;M.toast='Konten disetujui dan otomatis masuk Scheduled.';await refresh();return;
  }
  if(action==='publication-withdraw'){
   if(!manager())throw Error('Hanya ARF Manager boleh menarik publikasi terverifikasi.');
