@@ -452,3 +452,17 @@ export function mediaReviewerQueue({
   higher:[...higher.values()].sort((a,b)=>(b.reviewed+b.verified)-(a.reviewed+a.verified)||
    a.name.localeCompare(b.name,'id'))};
 }
+
+/** Shared client-side review eligibility mirrors the server's strict gate.
+ * Archived cards cannot be reviewed even if their last status was In Review. */
+export function mediaReviewBlockingReason(content){
+ if(!content)return 'Konten tidak lagi tersedia. Daftar review telah diperbarui.';
+ if(content.archived_at)return 'Konten sudah diarsipkan. Pulihkan melalui menu Archive sebelum melakukan review.';
+ if(content.status!=='In Review'||content.review_status!=='pending')
+  return 'Status konten telah berubah menjadi '+String(content.status||'tidak tersedia')+
+   '. Daftar review telah diperbarui.';
+ return '';
+}
+export function mediaIsPendingReview(content){
+ return mediaReviewBlockingReason(content)==='';
+}
