@@ -65,6 +65,6 @@ test('Reviewer approval or revision preserves and submits an optional draft comm
  assert.ok(app.includes('async function handleAction(action,element,reviewDraft=null)'));
  assert.ok(app.includes('if(reviewDraft?.body?.trim())await saveComment(content.id,reviewDraft.body,reviewDraft.mentionId)'));
  assert.ok(app.includes("if(action==='content-revision')return startModal('revision',latest)"));
- assert.ok(app.includes("p_content:content.id,p_decision:'approved'"));
+ assert.ok(app.includes("p_content:latest.id,p_decision:'approved'"));
  assert.ok(app.includes('if(content?.archived_at)throw Error'));
 });
